@@ -803,6 +803,79 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
   .masthead:not(.compact) .who { order: 4; margin: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); border-radius: 14px; padding: 6px 8px 6px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* ---------- version 2: bigger titles, rounder cards, account menu, next-duty card, rings, tiles ---------- */
+:root { --m-c: #e8a317; --e-c: #e0704f; --n-c: #7b7fe6; }
+:root { --r: 18px; }
+.panel { box-shadow: 0 1px 2px rgba(4,31,52,.04), 0 6px 20px rgba(4,31,52,.05); }
+.page-title { margin: 6px 2px 0; font-family: var(--f-display); font-size: clamp(1.8rem, 5vw, 2.2rem); line-height: 1.1; letter-spacing: -.01em; }
+/* header: initials open the account menu */
+.who-av { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; font: inherit; padding: 0; cursor: pointer; border-radius: 999px; }
+.who-av .av { width: 38px; height: 38px; margin: 0; font-size: .82rem; box-shadow: 0 0 0 2px rgba(255,255,255,.55); }
+.who-av:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.who-role { display: inline-flex; gap: 6px; align-items: center; }
+.acct { text-align: center; } .acct .btns { justify-content: center; }
+.acct-av .av { width: 64px; height: 64px; margin: 0 auto 6px; font-size: 1.3rem; }
+.more-list { display: grid; gap: 8px; }
+.more-opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; position: relative; }
+.more-opt .count { position: static; margin-left: auto; order: 3; }
+.tab-morebtn { display: none; }
+@media (max-width: 640px) {
+  .who { background: transparent !important; border-color: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 0 !important; }
+  .who-name { display: none; }
+  .tab.tab-more { display: none; } .tab-morebtn { display: flex; }
+  .tab[aria-selected="true"] { font-weight: 800; }
+  .tab[aria-selected="true"] .tab-ic { background: var(--accent); color: var(--accent-ink); }
+  .page-title { font-size: 1.9rem; margin-top: 2px; }
+}
+/* next duty: the shift's letter on its colour, then "Evening, tomorrow" */
+.panel.mynext { border: 1px solid var(--line); border-left-width: 1px; padding: 16px; border-radius: 22px; margin-bottom: 12px; }
+.mynext.s-M { background: linear-gradient(135deg, var(--m-bg), var(--surface) 72%); border-color: var(--m-line); }
+.mynext.s-E { background: linear-gradient(135deg, var(--e-bg), var(--surface) 72%); border-color: var(--e-line); }
+.mynext.s-N { background: linear-gradient(135deg, var(--n-bg), var(--surface) 72%); border-color: var(--n-line); }
+.mynext .mn-letter { width: 56px; height: 56px; border-radius: 18px; font-family: var(--f-display); font-weight: 700; font-size: 1.5rem; color: #fff !important; }
+.mynext.s-M .mn-letter { background: var(--m-c); } .mynext.s-E .mn-letter { background: var(--e-c); } .mynext.s-N .mn-letter { background: var(--n-c); }
+.mynext.s-M .mn-k { color: var(--m); } .mynext.s-E .mn-k { color: var(--e); } .mynext.s-N .mn-k { color: var(--n); }
+.mynext b { font-size: 1.25rem; line-height: 1.2; }
+.mystats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mystats .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; text-align: left; font: inherit; color: inherit; }
+.mystats .stat b { font-size: 1.5rem; }
+/* My roster: summary chips, days tinted by their shift, today ringed, past days quieter */
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.chip { display: inline-flex; gap: 4px; align-items: baseline; padding: 4px 12px; border-radius: 999px; background: var(--sunk); font-size: .85rem; color: var(--muted); font-weight: 600; }
+.chip b { color: var(--ink); font-weight: 800; } .chip.warn { background: var(--warn-bg); color: var(--warn); }
+.cday { border-radius: 14px; }
+.cday.d-M { background: var(--m-bg); border-color: var(--m-line); } .cday.d-E { background: var(--e-bg); border-color: var(--e-line); } .cday.d-N { background: var(--n-bg); border-color: var(--n-line); }
+.cday.today { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
+.cday.past { opacity: .6; }
+.tg { border-radius: 999px; }
+.tg.on.M { background: var(--m-c); color: #fff; border-color: transparent; } .tg.on.E { background: var(--e-c); color: #fff; border-color: transparent; } .tg.on.N { background: var(--n-c); color: #fff; border-color: transparent; }
+/* Leave: rings of days left (the faint part is waiting for approval) */
+.lv-bal.rings .lv-tile { justify-items: center; text-align: center; gap: 2px; padding: 14px 6px; border-radius: 20px; --rc: var(--accent); }
+.lv-bal.rings .ring-annual { --rc: var(--m-c); } .lv-bal.rings .ring-sick { --rc: var(--e-c); } .lv-bal.rings .lv-tile.over { --rc: var(--bad); }
+.ring { grid-area: 1 / 1; line-height: 0; } .ring svg { transform: rotate(-90deg); width: 96px; height: 96px; }
+.ring circle { fill: none; stroke-width: 10; } .r-bg { stroke: var(--sunk); } .r-left { stroke: var(--rc); stroke-linecap: round; } .r-wait { stroke: var(--rc); stroke-opacity: .35; stroke-linecap: round; }
+.lv-bal.rings .ring-n { grid-area: 1 / 1; align-self: center; display: grid; line-height: 1; font-size: 1.6rem; color: var(--ink); }
+.lv-bal.rings .ring-n small { display: block; font-size: .72rem; margin-top: 3px; }
+.lv-bal.rings .lab { font-size: .95rem; color: var(--ink); font-weight: 800; margin-top: 6px; }
+.btn.lv-open { justify-content: center; padding: 15px; font-size: 1rem; border-radius: 16px; }
+@media (max-width: 420px) { .lv-bal.rings .lv-tile { padding: 12px 2px; } .ring svg { width: 84px; height: 84px; } .lv-bal.rings .ring-n { font-size: 1.4rem; } .lv-bal.rings .ring-n small { display: block; } }
+/* Checks: the month's numbers as tiles */
+.ck-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.ck-tiles .tile { display: grid; gap: 2px; text-align: left; border: 1px solid var(--line); border-radius: 20px; padding: 14px; background: var(--surface); font: inherit; color: inherit; }
+.ck-tiles .tile b { font-family: var(--f-display); font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.ck-tiles .tile span { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.ck-tiles .tile.good b { color: var(--ok); } .ck-tiles .tile.bad { background: var(--bad-bg); border-color: transparent; } .ck-tiles .tile.bad b { color: var(--bad); } .ck-tiles .tile.wn { background: var(--warn-bg); border-color: transparent; } .ck-tiles .tile.wn b { color: var(--warn); }
+@media (max-width: 640px) { .ck-tiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) {
+  /* header row: logo, clock, then the initials (and a crown-only Coordinator badge) */
+  .masthead.compact .mast-top { flex-wrap: nowrap; gap: 10px; }
+  .masthead.compact .who { flex: none; order: 3; }
+  .masthead .coord-badge { font-size: 0 !important; gap: 0 !important; padding: 4px 6px !important; }
+  .masthead .coord-badge .crown { width: 14px; height: 14px; }
+  .masthead:not(.compact) .clock { margin-right: 8px; }
+  .masthead:not(.compact) .who { order: 2; align-self: flex-start; margin: 14px max(16px, env(safe-area-inset-right, 0px)) 0 0; }
+}
 </style>
 </head>
 <body>
@@ -868,6 +941,7 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 
   <div id="banner"></div>
 
+  <h1 class="page-title" id="page-title" hidden></h1>
   <div class="bar" id="bar" hidden>
     <div class="month">
       <button class="iconbtn" id="m-prev" data-act="month" data-d="-1" aria-label="Previous month">‹</button>
@@ -884,6 +958,7 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
   <div id="toast" role="status" hidden></div>
   <div id="popup"></div>
   <div id="wa-prompt"></div>
+  <div id="more-pop"></div>
 </main>
 
 <!-- Firebase 12.19.0 and SheetJS 0.20.3 are kept in assets/vendor (copied from the official packages), so no outside site can change the code the app runs. -->
@@ -1585,8 +1660,8 @@ function render() {
   const inApp = app.sample || app.phase === "app";
   if (inApp && state.tab === "changes") ensureLog();
   if (inApp && !app.sample && (state.tab === "incident" || app.isAdmin)) ensureIncidents();
-  const wp = $("#wa-prompt"); if (wp) { const html = renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
-  renderSwapPopup(inApp && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot);
+  const wp = $("#wa-prompt"); if (wp) { const html = renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
+  renderSwapPopup(inApp && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
   const large = !inApp || state.tab === "board";
   $("#masthead").classList.toggle("compact", !large);
   { const ann = $("#announce"), home = large ? $("#hero-copy") : $("#ann-slot"); if (ann.parentNode !== home) { home.insertBefore(ann, home.firstChild); annMeasure(); } }
@@ -1596,8 +1671,11 @@ function render() {
   $("#month-label").textContent = monthLabel(state.month);
   { const vs = $("#view-seg"), html = inApp && !app.loading && state.tab === "board" && !mustCompleteProfile() ? renderViewSeg() : ""; if (vs.dataset.html !== html) { vs.dataset.html = html; vs.innerHTML = html; } }
   $("#tabs").innerHTML = inApp ? renderTabs() : "";
+  { const pt = $("#page-title"), tb = document.getElementById("tab-" + state.tab); pt.hidden = large || !tb; pt.textContent = tb ? tb.getAttribute("aria-label") : ""; }
+  { const h = $("#hero-copy h1"), d = app.myDoc; h.textContent = inApp && !app.sample && d && d.name ? greeting() + ", " + shortName(d.name) : "Doctor's Duty Roster"; }
   if (mustCompleteProfile() && !state.profileOpen) { state.profile = { name: app.myDoc.name || "", dept: app.myDoc.dept || "", designation: app.myDoc.designation || "", phone: app.myDoc.phone || "" }; state.profileOpen = true; }
   if (mustCompleteProfile() || needHodChoice()) $("#tabs").innerHTML = "";
+  { const mp = $("#more-pop"), html = inApp ? renderMore() : ""; if (mp.dataset.html !== html) { mp.dataset.html = html; mp.innerHTML = html; } }
   if (inApp && !app.sample && app.phase === "app" && leaveTabOn()) subscribeLeaves();
   $("#main").innerHTML = !inApp ? renderGate() : mustCompleteProfile() ? "" : needHodChoice() ? renderHodPrompt() : app.loading ? `<div class="skel" aria-label="Loading the roster" role="status"><span class="sk sk-h"></span><span class="sk"></span><span class="sk"></span><span class="sk sk-s"></span><div class="sk-grid">${"<span class=\"sk\"></span>".repeat(12)}</div></div>` :
     state.tab === "board" ? renderBoard() : state.tab === "mine" ? renderMine() : state.tab === "changes" ? renderChanges() :
@@ -1608,13 +1686,35 @@ function render() {
   const fb = inApp && !app.loading ? renderFeedback() : ""; if ($("#feedback").dataset.html !== fb) { $("#feedback").dataset.html = fb; $("#feedback").innerHTML = fb; }
   if (fid) { const el = document.getElementById(fid); if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch (_) {} } }
 }
+const greeting = () => { const h = new Date(Date.now() + 5 * 3600e3).getUTCHours(); return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : "Good evening"; };
+const shortName = n => { const m = String(n).trim().match(/^(dr\.?\s+)?(\S+)/i); return m ? (m[1] ? "Dr. " : "") + m[2] : n; };
+/* Account sheet: opened from the initials in the header (name, Edit profile, Sign out). */
+function renderAccount() {
+  if (state.whoOpen && (state.profileOpen || !app.uid)) state.whoOpen = false;
+  if (!state.whoOpen) return "";
+  const d = app.myDoc;
+  return `<div class="pop-back" data-act="who-close"></div><div class="pop acct" role="dialog" aria-modal="true" aria-labelledby="acct-name">
+    <span class="acct-av">${avatar(app.uid)}</span><h2 id="acct-name">${esc(d ? d.name : app.email || "Signed in")}</h2>
+    <p class="muted small">${[d && d.designation, d && d.dept, app.email].filter(Boolean).map(esc).join(" · ")}</p>
+    <div class="btns">${d && app.phase === "app" ? `<button class="btn primary" data-act="profile-open" id="who-edit">Edit profile</button>` : ""}<button class="btn" data-act="signout" id="who-out">Sign out</button></div>
+    <div class="btns"><button class="btn ghost" data-act="who-close" id="who-close">Close</button></div></div>`;
+}
+/* Coordinator's phone tab bar: OPD and Incident move under More, so the bar keeps 7 readable tabs. */
+const MORE_TABS = ["consultants", "incident"];
+function renderMore() {
+  if (!state.moreOpen) return "";
+  const tabs = [...document.querySelectorAll(".tab.tab-more")];
+  return `<div class="pop-back" data-act="more-close"></div><div class="pop more-pop" role="dialog" aria-modal="true" aria-labelledby="more-title"><h2 id="more-title">More</h2>
+    <div class="more-list">${tabs.map(t => `<button class="more-opt" data-act="tab" data-tab="${esc(t.dataset.tab)}">${t.querySelector(".tab-ic").innerHTML}<span>${esc(t.getAttribute("aria-label"))}</span></button>`).join("")}</div>
+    <div class="btns"><button class="btn ghost" data-act="more-close" id="more-close">Close</button></div></div>`;
+}
 function renderWho() {
   if (app.sample || !app.uid || app.phase === "setup") return "";
   const d = app.myDoc;
   const hod = app.isAdmin ? [] : myHodGroups(); // HODs get a red badge ("HOD · Medicine"); the coordinator keeps just the gold one
   const role = (app.isAdmin ? `<span class="pill done coord-badge" id="coord-badge"><svg class="crown" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 7.5l4.5 3.5L12 4l4.5 7L21 7.5 19 18H5zM5 19.5h14V21H5z"/></svg>Coordinator</span> ` : "") + (hod.length ? `<span class="pill done hod-badge" id="hod-badge" title="HOD · ${hod.map(g => esc(HOD_BY[g].label)).join(", ")}"><span class="hb-full">HOD · ${hod.map(g => esc(HOD_BY[g].label)).join(", ")}</span><span class="hb-short" aria-hidden="true">HOD</span></span> ` : "");
   const name = d ? `<b>${esc(d.name)}</b>${d.designation ? " · " + esc(d.designation) : ""}${d.dept ? " · " + esc(d.dept) : ""}` : esc(app.email || "Signed in");
-  return `<span>${role}${name}</span>${d && app.phase === "app" ? `<button class="btn ghost" data-act="profile-open" id="who-edit">Edit profile</button>` : ""}<button class="btn ghost" data-act="signout" id="who-out">Sign out</button>`;
+  return `${role ? `<span class="who-role">${role}</span>` : ""}<button class="who-av" data-act="who-menu" id="who-av" aria-haspopup="dialog" aria-label="Your account: ${esc(d ? d.name : app.email || "signed in")}">${avatar(app.uid)}<span class="who-name">${name}</span></button>`;
 }
 function renderBanner() {
   let out = "";
@@ -1710,9 +1810,10 @@ function balanceCheck(uid, type, from, to, exceptId) {
 const balLine = (c, lead) => c.map(x => `${lead}<b>${x.need}</b> ${LEAVE_POOLS[x.pool].label} day${x.need === 1 ? "" : "s"}${c.length > 1 || x.year !== thisYear() ? " of " + x.year : ""}: ` + (x.over ? `<b>${x.over} more than ${x.left > 0 ? "the " + x.left + " left" : "the balance (none left)"}</b>` : `${x.left - x.need} of ${LEAVE_POOLS[x.pool].days} left after`)).join(" · ");
 function renderBalanceTiles(uid, year) {
   const b = leaveBalance(uid, year);
-  return `<div class="lv-bal">${Object.entries(LEAVE_POOLS).map(([k, p]) => { const left = b.left(k), pct = Math.max(0, Math.min(100, (b.used[k] / p.days) * 100));
-    return `<div class="lv-tile${left < 0 ? " over" : left <= 2 ? " low" : ""}" id="bal-${k}"><span class="lab">${p.label}</span><b>${left < 0 ? 0 : left}<small> of ${p.days} left</small></b>
-      <span class="bar" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small">${b.used[k]} used${b.pending[k] ? ` · ${b.pending[k]} waiting` : ""}${left < 0 ? ` · <b>${-left} over</b>` : ""}</span></div>`; }).join("")}</div>${b.lwp ? `<p class="small bad-t" id="bal-lwp">${b.lwp} day${b.lwp === 1 ? "" : "s"} without pay (absence) this year</p>` : ""}`;
+  const C = 2 * Math.PI * 40, arc = (n, p) => (Math.max(0, Math.min(n, p.days)) / p.days) * C;
+  return `<div class="lv-bal rings">${Object.entries(LEAVE_POOLS).map(([k, p]) => { const left = b.left(k), wait = Math.min(Math.max(0, left), b.pending[k]), free = Math.max(0, left) - wait;
+    return `<div class="lv-tile ring-${k}${left < 0 ? " over" : left <= 2 ? " low" : ""}" id="bal-${k}"><span class="ring" aria-hidden="true"><svg viewBox="0 0 96 96" width="96" height="96"><circle cx="48" cy="48" r="40" class="r-bg"/>${wait ? `<circle cx="48" cy="48" r="40" class="r-wait" stroke-dasharray="${arc(free + wait, p).toFixed(1)} ${C.toFixed(1)}"/>` : ""}${free ? `<circle cx="48" cy="48" r="40" class="r-left" stroke-dasharray="${arc(free, p).toFixed(1)} ${C.toFixed(1)}"/>` : ""}</svg></span>
+      <b class="ring-n">${left < 0 ? 0 : left}<small> of ${p.days}</small></b><span class="lab">${p.label}</span><span class="muted small">${b.used[k]} used${b.pending[k] ? ` · ${b.pending[k]} waiting` : ""}${left < 0 ? ` · <b>${-left} over</b>` : ""}</span></div>`; }).join("")}</div>${b.lwp ? `<p class="small bad-t" id="bal-lwp">${b.lwp} day${b.lwp === 1 ? "" : "s"} without pay (absence) this year</p>` : ""}`;
 }
 function renderBalanceTable(list, year, title) {
   if (!list.length) return "";
@@ -1940,15 +2041,16 @@ function renderLeave() {
     <div class="btns"><label class="check">Show <select data-bind="lvFilter">${[["pending", "Waiting for a decision"], ["approved", "Approved"], ["rejected", "Not approved"], ["all", "All"]].map(([v, t]) => `<option value="${v}" ${state.lvFilter === v ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
     ${shown.length ? `<div class="lv-list">${shown.map(l => leaveCard(l, app.isAdmin && !(groups.includes(l.group) && l.hodUid === app.uid) ? "admin" : "hod")).join("")}</div>` : `<div class="empty sm" data-icon="roster"><p>${state.lvFilter === "pending" ? "No leave requests waiting for you." : "Nothing here."}</p></div>`}
   </section>` : ""}
-  ${canApplyLeave() ? `<form class="panel" id="lv-form" novalidate><h2>Apply for leave</h2>
+  ${canApplyLeave() && !state.lvFormOpen ? `<button class="btn primary lv-open" data-act="lv-form-open" id="lv-open" style="grid-column:1/-1">Apply for leave</button>` : ""}
+  ${canApplyLeave() ? (!state.lvFormOpen ? "" : `<form class="panel" id="lv-form" novalidate style="grid-column:1/-1"><h2>Apply for leave</h2>
     <p class="muted small">Goes to ${iAmMyHod ? (fixedG ? `<b>the MSA office</b> (the coordinator is HOD of ${esc(HOD_BY[fixedG].label)})` : "<b>the MSA office</b> (HODs' leave is approved by the coordinator)") : `<b>${esc(hod.name)}</b> (${esc(hod.label)})`}${!iAmMyHod && !hodUidOf(hod.key) ? `. <span class="note">${esc(hod.name)} hasn't been linked to an account yet, so the MSA office will see it first.</span>` : ""}. Your reason is confidential: only you, your HOD and the MSA office can read it.</p>
     <div class="field"><span class="lab">Type of leave</span><div class="ir-radios">${Object.entries(LEAVE_TYPES).map(([k, t]) => `<label class="check"><input type="radio" name="lv-type" data-bind="lv.type" value="${k}" ${f.type === k ? "checked" : ""}> ${t}${TYPE_HINT[k] ? ` <span class="muted small">(${TYPE_HINT[k]})</span>` : ""}</label>`).join("")}</div></div>
     <div class="ir-grid"><div class="field"><label for="lv-from">From</label><input type="date" id="lv-from" data-bind="lv.from" value="${esc(f.from)}"></div><div class="field"><label for="lv-to">To (last day of leave)</label><input type="date" id="lv-to" data-bind="lv.to" value="${esc(f.to)}" min="${esc(f.from)}"></div></div>
     <div class="field"><label for="lv-reason">Reason</label><textarea class="plain" id="lv-reason" data-bind="lv.reason" rows="3" maxlength="1000" placeholder="Kept confidential">${esc(f.reason)}</textarea></div>
     ${preview ? (preview.loading ? `<p class="muted small">Checking your duties…</p>` : preview.rows.length ? `<div class="note">You have <b>${preview.rows.length}</b> dut${preview.rows.length === 1 ? "y" : "ies"} in this period. ${preview.rows.filter(r => !r.ok).length ? `<b>${preview.rows.filter(r => !r.ok).length}</b> ${preview.rows.filter(r => !r.ok).length === 1 ? "has" : "have"} no other <b>${esc(groupName(preview.grp))}</b> doctor on that shift, so after you apply, ask ${esc(groupName(preview.grp))} colleagues to cover them below.${f.type === "emergency" ? " (Emergency leave can be approved before cover is arranged.)" : ""}` : "Each one still has another " + esc(groupName(preview.grp)) + " doctor on that shift."}</div>` : `<p class="muted small">You have no duties in this period.</p>`) : ""}
     ${chk.length ? `<div class="note${chk.some(x => x.over) ? " bad" : " ok"}" id="lv-balnote">This uses ${balLine(chk, "")}.${chk.some(x => x.over) ? " You can still apply; your HOD will see that it's over your balance." : ""}</div>` : ""}
-    <div class="btns"><button class="btn primary" type="button" data-act="lv-submit" id="lv-submit" ${app.busy ? "disabled" : ""}>Apply for leave</button></div>
-  </form>` : !app.isAdmin && !groups.length ? `<section class="panel"><h2>Leave</h2><p class="muted">${LEAVE_OUT.includes((app.myDoc || {}).dept) ? "Leave management for your department is coming soon." : "You're not on the duty roster, so there's nothing to apply for here."}</p></section>` : ""}
+    <div class="btns"><button class="btn primary" type="button" data-act="lv-submit" id="lv-submit" ${app.busy ? "disabled" : ""}>Apply for leave</button><button class="btn ghost" type="button" data-act="lv-form-close" id="lv-close">Cancel</button></div>
+  </form>`) : !app.isAdmin && !groups.length ? `<section class="panel"><h2>Leave</h2><p class="muted">${LEAVE_OUT.includes((app.myDoc || {}).dept) ? "Leave management for your department is coming soon." : "You're not on the duty roster, so there's nothing to apply for here."}</p></section>` : ""}
   ${team.length && (app.isAdmin || groups.length) ? renderBalanceTable(team, thisYear(), app.isAdmin ? "Leave balances" : "Your team's leave balances") : ""}
   ${canApplyLeave() ? `<section class="panel" id="lv-mine"><h2>My leave</h2>${mine.length ? `<div class="lv-list">${mine.map(l => leaveCard(l, "mine")).join("")}</div>` : `<div class="empty sm" data-icon="roster"><p>No leave requests yet. Requests you send appear here with their status.</p></div>`}</section>` : ""}
   </div>`;
@@ -2419,7 +2521,9 @@ function renderTabs() {
   if (!app.sample) { const nNew = app.isAdmin && state.incidents ? state.incidents.filter(x => x.status === "new").length : 0; t.push(["incident", "Incident report", "Incident", "alert", badge(nNew)]); }
   if (app.canEdit || app.sample) t.push(["checks", "Checks", "Checks", "checks", badge(issues)]);
   if (app.isAdmin && !app.sample) t.push(["team", "Team", "Team", "team", badge(pendingDoctors().length)]);
-  return t.map(([k, l, short, icon, extra]) => `<button class="tab" role="tab" id="tab-${k}" aria-selected="${state.tab === k}" aria-label="${esc(l)}" data-act="tab" data-tab="${k}"><span class="tab-ic">${ic(icon, 20)}${extra}</span><span class="tl">${esc(l)}</span><span class="ts" aria-hidden="true">${esc(short)}</span></button>`).join("");
+  const more = t.length > 7 ? MORE_TABS : [], moreExtra = t.filter(x => more.includes(x[0])).map(x => x[4]).join("");
+  return t.map(([k, l, short, icon, extra]) => `<button class="tab${more.includes(k) ? " tab-more" : ""}" role="tab" id="tab-${k}" aria-selected="${state.tab === k}" aria-label="${esc(l)}" data-act="tab" data-tab="${k}"><span class="tab-ic">${ic(icon, 20)}${extra}</span><span class="tl">${esc(l)}</span><span class="ts" aria-hidden="true">${esc(short)}</span></button>`).join("")
+    + (more.length ? `<button class="tab tab-morebtn" id="tab-morebtn" aria-selected="${more.includes(state.tab)}" aria-label="More" data-act="more-open" aria-haspopup="dialog"><span class="tab-ic"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>${moreExtra}</span><span class="tl">More</span><span class="ts" aria-hidden="true">More</span></button>` : "");
 }
 function unsavedCount() { return Object.keys(state.drafts).length; }
 
@@ -2579,7 +2683,7 @@ function renderMine() {
   <section class="panel" style="grid-column:1/-1">
     <div class="bar">
       <div><h2>${who} roster for ${esc(monthLabel(month))}</h2>
-      <p class="muted small">${dutyList(work).length} duties · ${hoursOf(work)} hours${saved ? "" : " · not uploaded yet"}</p></div>
+      <p class="chips-row"><span class="chip"><b>${dutyList(work).length}</b> duties</span><span class="chip"><b>${hoursOf(work)}</b> hours</span><span class="chip"><b>${dutyList(work).filter(x => x.shift === "N").length}</b> nights</span>${saved ? "" : `<span class="chip warn">not uploaded yet</span>`}</p></div>
       ${app.canEdit && sortedDoctors().length > 1 ? `<label class="check" for="edit-for">Editing for <select id="edit-for" data-bind="editFor">${sortedDoctors().map(d => `<option value="${esc(d.uid)}" ${d.uid === id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>` : ""}
     </div>
     ${locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : ""}
@@ -2592,7 +2696,8 @@ function renderMine() {
       ${datesOf(month).map(date => {
         const we = dow(date) === 0 || dow(date) === 6;
         const hol = holidayOf(date);
-        return `<div class="cday${we ? " we" : ""}${flagDays.has(date) ? " flag" : ""}${hol ? " hol" : ""}"${hol ? ` title="${esc(hol)}"` : ""}><span class="dn">${+date.slice(8)}${hol ? `<span class="hdot" aria-label="${esc(hol)}"></span>` : ""}</span>${SHIFTS.map(s => {
+        const first = SHIFTS.find(x => hasDuty(work, date, x.code));
+        return `<div class="cday${we ? " we" : ""}${flagDays.has(date) ? " flag" : ""}${hol ? " hol" : ""}${first ? " d-" + first.code : ""}${date === todayKey ? " today" : date < todayKey ? " past" : ""}"${hol ? ` title="${esc(hol)}"` : ""}><span class="dn">${+date.slice(8)}${hol ? `<span class="hdot" aria-label="${esc(hol)}"></span>` : ""}</span>${SHIFTS.map(s => {
           const on = hasDuty(work, date, s.code);
           const xd = on && dutyDept(id, date, s.code) !== deptOfId(id) ? dutyDept(id, date, s.code) : "";
           return `<button class="tg ${s.code}${on ? " on" : ""}${xd ? " xd" : ""}"${xd ? ` title="In ${esc(xd)} (swap)"` : ""} data-act="toggle" data-date="${date}" data-shift="${s.code}" aria-pressed="${on}" aria-label="${s.name} on ${fmtDate(date)}" ${disabled}>${s.code}</button>`;
@@ -2862,7 +2967,11 @@ function renderChecks() {
   const month = state.month, a = audit(month);
   const byDept = {}; a.gaps.forEach(g => (byDept[g.dept] ||= []).push(g));
   const allClear = !a.stretches.length && !a.gaps.length && !a.missing.length && !a.notUploadedDepts.length;
-  let html = allClear && sortedDoctors().length ? `<div class="banner"><p><b>All clear for ${esc(monthLabel(month))}.</b> Every doctor has uploaded, every shift in every department is covered, and nobody works more than ${MAX_STRETCH} hours without a break.</p></div>` : "";
+  const docsM = monthDocs(month), ds = sortedDoctors(), gaps = a.gaps.filter(g => !coveredBy(g)).length, waiting = pendingList().filter(r => r.month === month).length;
+  let html = `<div class="ck-tiles" id="ck-tiles"><div class="tile ${ds.filter(d => docsM[d.uid]).length === ds.length ? "good" : "wn"}"><b>${ds.filter(d => docsM[d.uid]).length}/${ds.length}</b><span>rosters uploaded</span></div>
+    <div class="tile ${gaps ? "bad" : "good"}"><b>${gaps}</b><span>shift${gaps === 1 ? "" : "s"} with nobody</span></div><div class="tile ${a.stretches.length ? "wn" : "good"}"><b>${a.stretches.length}</b><span>over ${MAX_STRETCH} h straight</span></div>
+    <button class="tile statlink" data-act="tab" data-tab="changes" id="ck-swaps"><b>${waiting}</b><span>swap${waiting === 1 ? "" : "s"} waiting</span></button></div>`;
+  html += allClear && sortedDoctors().length ? `<div class="banner"><p><b>All clear for ${esc(monthLabel(month))}.</b> Every doctor has uploaded, every shift in every department is covered, and nobody works more than ${MAX_STRETCH} hours without a break.</p></div>` : "";
   html += `<div class="grid2">`;
   html += `<section class="panel"><h2>Extended duties (over ${MAX_STRETCH} hours)</h2><p class="muted small">Back-to-back shifts are joined up: a Night (ends 08:00) followed by a Morning is 18 hours straight. Doctors need your approval for these; approving or not opens WhatsApp to tell them.</p>${a.stretches.length ? `<div class="list">${a.stretches.sort((x, y) => (extStatus(y.id, y) === "pending") - (extStatus(x.id, x) === "pending")).map(s => { const stt = extStatus(s.id, s), rec = state.extended[extId(s.id, s)], key = esc(extKey(s));
       const btn = (dec, label, cls) => `<button class="btn ${cls}" data-act="ext-decide" data-uid="${esc(s.id)}" data-key="${key}" data-decision="${dec}" data-month="${month}" ${app.busy ? "disabled" : ""}>${label}</button>`;
@@ -2889,7 +2998,11 @@ function settleDraft(month, id) {
   if (d && sameShifts(d.shifts, onlyMonth(rosterOf(month, id) || {}, month)) && d.base === JSON.stringify(onlyMonthAll(rosterOf(month, id) || {}))) delete state.drafts[k];
 }
 const actions = {
-  tab(b) { state.tab = b.dataset.tab; render(); },
+  tab(b) { state.tab = b.dataset.tab; state.moreOpen = false; render(); },
+  "who-menu"() { state.whoOpen = true; render(); },
+  "who-close"() { state.whoOpen = false; render(); },
+  "more-open"() { state.moreOpen = true; render(); },
+  "more-close"() { state.moreOpen = false; render(); },
   month(b) { state.month = addMonths(state.month, +b.dataset.d); state.upload = null; if (app.sample) { const s = buildSample(); state.rosters = s.rosters; state.requests = s.requests; } else subscribeMonth(); resetForm(); render(); },
   "goto-month"(b) { const u = state.upload; state.month = b.dataset.month; if (!app.sample) subscribeMonth(); if (u) state.upload = reparse(u); render(); },
   "profile-open"() { const d = app.sample ? me() : app.myDoc; state.profile = { changing: false, newName: "", newPhone: "", name: d ? d.name : "", dept: d ? d.dept || "" : "", designation: d ? d.designation || "" : "", phone: d ? d.phone || "" : "" }; state.profileOpen = true; render(); setTimeout(() => { const el = $("#pf-name"); if (el) el.focus(); }, 0); },
@@ -2934,6 +3047,8 @@ const actions = {
     const ok = await guarded(() => dbCall(() => app.db.collection("settings").doc("contact").set({ hods: clean, updatedAt: Date.now(), updatedBy: app.uid }, { merge: true })), "Heads of department saved.");
     if (ok) state.hodDraft = null;
   },
+  "lv-form-open"() { state.lvFormOpen = true; render(); setTimeout(() => { const f = $("#lv-form"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" }); }, 0); },
+  "lv-form-close"() { state.lvFormOpen = false; render(); },
   "ab-form-toggle"(b, e) { e.preventDefault(); state.abFormOpen = !state.abFormOpen; render(); },
   async "ab-submit"() {
     const f = state.ab || {}, d = (app.allDoctors || {})[f.uid];
@@ -2986,7 +3101,7 @@ const actions = {
     const to = hodUid ? hodUid : null, n = to ? 0 : waNumber(state.contact && state.contact.msaWhatsApp), win = to || n ? waWindow() : null;
     const ok = await guarded(() => dbCall(() => app.db.collection("leaves").add(doc)), "Leave request sent to " + (hodUid ? HOD_BY[g].name : "the MSA office") + ".");
     if (!ok) { waAbort(win); return; }
-    state.lv = { type: "casual", from: todayKey, to: todayKey, reason: "" }; render();
+    state.lv = { type: "casual", from: todayKey, to: todayKey, reason: "" }; state.lvFormOpen = false; render();
     const text = "Assalam o Alaikum, this is " + docName(app.uid) + " (" + (app.myDoc.dept || "") + "). I've applied for " + lvText(doc) + " on the Eastridge duty roster." + (bc.length ? " " + bc.map(x => LEAVE_POOLS[x.pool].label + " balance" + (bc.length > 1 ? " " + x.year : "") + ": " + Math.max(0, x.left) + " of " + LEAVE_POOLS[x.pool].days + " days left" + (x.over ? " (this is " + x.over + " over)" : "")).join("; ") + "." : "") + " Please review it in the Leave tab:";
     if (to) waSend(win, to, text); else if (n) waGo(win, "https://wa.me/" + n + "?text=" + encodeURIComponent(text + "\n\n" + location.origin + location.pathname)); else waAbort(win);
   },
@@ -3823,6 +3938,13 @@ function myNextDuty() {
   list.sort((a, b) => a.start - b.start);
   return list[0] || null;
 }
+/* A doctor's month at a glance under their next duty: duties, hours, casual leave left. */
+function renderMyStats() {
+  if (!me() || app.canEdit) return "";
+  const s = onlyMonth(rosterOf(state.month, app.uid) || {}, state.month), mon = monthLabel(state.month).split(" ")[0];
+  const cas = canApplyLeave() ? leaveBalance(app.uid, thisYear()).left("casual") : null;
+  return `<div class="mystats" id="mystats"><div class="stat"><b>${dutyList(s).length}</b><span>duties in ${esc(mon)}</span></div><div class="stat"><b>${hoursOf(s)} h</b><span>on duty</span></div>${cas !== null ? `<button class="stat statlink" data-act="tab" data-tab="leave" id="ms-leave"><b>${Math.max(0, cas)}</b><span>casual days left</span></button>` : ""}</div>`;
+}
 function renderMyNext() {
   const n = myNextDuty(); if (!me() || app.canEdit && !app.sample && !n) return "";
   const dur = ms => { const m = Math.max(1, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60; return d ? d + " day" + (d === 1 ? "" : "s") + (h ? " " + h + "h" : "") : h ? h + "h" + (mm ? " " + mm + "m" : "") : mm + "m"; };
@@ -3830,9 +3952,9 @@ function renderMyNext() {
   const sh = SHIFT[n.shift], on = n.start <= Date.now(), dept = dutyDept(app.uid, n.date, n.shift);
   const tomorrow = ymd(...(t => [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()])(new Date(Date.now() + 5 * 3600e3 + 864e5)));
   const day = n.date === todayKey ? "Today" : n.date === tomorrow ? "Tomorrow" : fmtDate(n.date);
-  return `<section class="panel mynext s-${n.shift}${on ? " on" : ""}"><div class="mn-ic">${ic(on ? "clock" : "roster", 22)}</div>
-    <div class="mn-body"><span class="mn-k">${on ? "You're on duty now" : "Your next duty"}</span><b>${esc(sh.name)} · ${esc(day)} · ${esc(dept)}</b>
-    <span class="muted small">${esc(sh.time)}${n.shift === "N" ? " next day" : ""} · ${on ? "ends in " + dur(n.end - Date.now()) : "starts in " + dur(n.start - Date.now())}</span></div></section>`;
+  return `<section class="panel mynext s-${n.shift}${on ? " on" : ""}"><div class="mn-ic mn-letter" aria-hidden="true">${esc(n.shift)}</div>
+    <div class="mn-body"><span class="mn-k">${on ? "You're on duty now" : "Your next duty"}</span><b>${esc(sh.name)}, ${esc(/^(Today|Tomorrow)$/.test(day) ? day.toLowerCase() : day)}</b>
+    <span class="muted small">${esc(dept)} · ${esc(sh.time)}${n.shift === "N" ? " next day" : ""} · ${on ? "ends in " + dur(n.end - Date.now()) : "starts in " + dur(n.start - Date.now())}</span></div></section>` + renderMyStats();
 }
 function renderOnDuty() {
   if (state.month !== currentMonthKey() || app.sample && !state.doctors) return "";
