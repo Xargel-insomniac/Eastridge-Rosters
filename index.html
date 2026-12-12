@@ -1746,13 +1746,14 @@ function renderHodAssign() {
   const hods = (state.contact && state.contact.hods) || {}, d = state.hodDraft || hods;
   const docs = Object.values(app.allDoctors || {}).filter(x => x.approved === true).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   const count = g => Object.values(app.allDoctors || {}).filter(x => x.hod === g && x.approved === true).length;
+  const unchosen = Object.values(app.allDoctors || {}).filter(x => x.approved === true && !x.offRoster && !LEAVE_OUT.includes(x.dept) && !FIXED_BY_DEPT[x.dept] && !HOD_BY[x.hod] && !isHodUid(x.uid)).length;
   return `<section class="panel" style="grid-column:1/-1"><h2>Heads of department</h2>
     <p class="muted small">Link each HOD to their account. They then see and decide their department's leave requests. Doctors choose their HOD themselves when they open the app.</p>
     <div class="cg-grid">${HOD_GROUPS.map(g => `<label class="field"><span class="lab">${esc(g.name)} · ${esc(g.label)} <span class="muted">(${count(g.key)} doctor${count(g.key) === 1 ? "" : "s"})</span></span>
       <select data-hod-assign="${g.key}"><option value="">Not linked yet</option>${docs.map(x => `<option value="${esc(x.uid)}" ${d[g.key] === x.uid ? "selected" : ""}>${esc(x.name || "No name")} · ${esc(x.dept || "")}</option>`).join("")}</select></label>`).join("")}</div>
     <p class="small">${FIXED_GROUPS.map(g => `<b>${esc(g.label)}</b>`).join(", ")}: the coordinator (MSA office) is HOD. Their doctors don't choose an HOD; their leave comes to you.</p>
     <div class="btns"><button class="btn primary" data-act="hod-save" id="hod-save" ${app.busy || !state.hodDraft ? "disabled" : ""}>Save heads of department</button></div>
-    ${Object.values(app.allDoctors || {}).filter(x => x.approved === true && !x.offRoster && !LEAVE_OUT.includes(x.dept) && !FIXED_BY_DEPT[x.dept] && !HOD_BY[x.hod]).length ? `<p class="muted small">${Object.values(app.allDoctors || {}).filter(x => x.approved === true && !x.offRoster && !LEAVE_OUT.includes(x.dept) && !HOD_BY[x.hod]).length} doctor(s) haven't chosen their HOD yet; they'll be asked next time they open the app.</p>` : ""}
+    ${unchosen ? `<p class="muted small">${unchosen} doctor(s) haven't chosen their HOD yet; they'll be asked next time they open the app.</p>` : ""}
   </section>`;
 }
 /* ---- data ---- */
@@ -1767,7 +1768,7 @@ function subscribeLeaves() {
   const ac = app.db.collection("absences");
   if (app.isAdmin) unsubAbs.push(ac.orderBy("createdAt", "desc").limit(500).onSnapshot(putA, () => {}));
   else { unsubAbs.push(ac.where("uid", "==", app.uid).limit(100).onSnapshot(putA, () => {})); if (myHodGroups().length) unsubAbs.push(ac.where("hodUid", "==", app.uid).limit(300).onSnapshot(putA, () => {})); }
-  const put = snap => { snap.docChanges().forEach(ch => { if (ch.type === "removed") delete state.leaves[ch.doc.id]; else state.leaves[ch.doc.id] = { id: ch.doc.id, ...ch.doc.data() }; }); render(); };
+  const put = snap => { snap.docChanges().forEach(ch => { if (ch.type === "removed") delete state.leaves[ch.doc.id]; else { const l = state.leaves[ch.doc.id] = { id: ch.doc.id, ...ch.doc.data() }; if (ch.type === "modified" && l.uid === app.uid && l.status === "rejected") dropLeaveAsks(l); } }); render(); };
   const col = app.db.collection("leaves");
   if (app.isAdmin) unsubLeaves.push(col.orderBy("createdAt", "desc").limit(300).onSnapshot(put, () => {}));
   else {
@@ -1778,6 +1779,11 @@ function subscribeLeaves() {
   unsubOnleave = app.db.collection("onleave").where("to", ">=", from).limit(2000).onSnapshot(snap => { state.onleave = snap.docs.map(x => ({ id: x.id, ...x.data() })); render(); }, () => {});
 }
 function stopLeaves() { leavesKey = ""; unsubAbs.forEach(u => u()); unsubAbs = []; state.absences = {}; unsubLeaves.forEach(u => u()); unsubLeaves = []; if (unsubOnleave) unsubOnleave(); unsubOnleave = null; state.leaves = {}; state.onleave = []; state.lvRosters = {}; }
+/* Withdraw the cover requests a doctor sent for a leave that's been cancelled or not approved. */
+function dropLeaveAsks(l) {
+  const asks = (state.pending || []).filter(r => r.type === "cover" && r.from === app.uid && r.give && (l.relief || {})[r.give.date + "|" + r.give.shift] === r.to);
+  asks.forEach(r => store.updateRequest(r.id, { status: "cancelled", decidedAt: Date.now(), decidedBy: app.uid }).catch(() => {}));
+}
 const leaveList = () => Object.values(state.leaves).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 const datesBetween = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 120; d = isoAdd(d, 1)) out.push(d); return out; };
 const onLeaveOn = (id, date) => state.onleave.some(x => x.uid === id && x.from <= date && date <= x.to);
@@ -1797,11 +1803,11 @@ function lvMonth(m) {
 /* Every duty the doctor still has during the leave, and whether that station stays covered without them. */
 function leaveCoverage(l) {
   const grp = l.group || groupOf(l.uid); // relievers must be from the leave-taker's own department (same HOD), never another one
-  const months = [...new Set(datesBetween(l.from, l.to).map(d => d.slice(0, 7)))], rows = [];
+  const months = [...new Set(datesBetween(l.from, l.to).filter(d => d >= todayKey).map(d => d.slice(0, 7)))], rows = [];
   for (const m of months) {
     const R = lvMonth(m); if (!R) return { loading: true, rows: [] };
     const mine = R.docs[l.uid] || {}, deptAt = (id, d, c) => ((R.away[id] || {})[d + "|" + c]) || deptOfId(id) || "No department";
-    for (const d of datesBetween(l.from, l.to).filter(x => x.slice(0, 7) === m)) for (const c of sortCodes((mine[d] || []).slice())) {
+    for (const d of datesBetween(l.from, l.to).filter(x => x.slice(0, 7) === m && x >= todayKey)) for (const c of sortCodes((mine[d] || []).slice())) {
       const dept = deptAt(l.uid, d, c), key = d + "|" + c;
       const others = Object.keys(R.docs).filter(id => id !== l.uid && hasDuty(R.docs[id], d, c) && deptAt(id, d, c) === dept && groupOf(id) === grp && !onLeaveOn(id, d));
       const relief = (l.relief || {})[key];
@@ -2984,8 +2990,9 @@ const actions = {
     if (to) waSend(win, to, text); else if (n) waGo(win, "https://wa.me/" + n + "?text=" + encodeURIComponent(text + "\n\n" + location.origin + location.pathname)); else waAbort(win);
   },
   async "lv-cancel"(b) {
-    if (!confirm("Cancel this leave request?")) return;
-    await guarded(() => dbCall(() => app.db.collection("leaves").doc(b.dataset.id).update({ status: "cancelled", decidedAt: Date.now() })), "Leave request cancelled.");
+    const l = state.leaves[b.dataset.id]; if (!l || !confirm("Cancel this leave request?")) return;
+    const ok = await guarded(() => dbCall(() => app.db.collection("leaves").doc(l.id).update({ status: "cancelled", decidedAt: Date.now() })), "Leave request cancelled.");
+    if (ok) dropLeaveAsks(l);
   },
   async "lv-ask"(b) {
     const l = state.leaves[b.dataset.id], [date, shift] = b.dataset.key.split("|"), to = b.dataset.to; if (!l) return;
@@ -3009,7 +3016,7 @@ const actions = {
       const batch = app.db.batch();
       if (approve) {
         // take the doctor's remaining duties during the leave off the roster, and record it in the change log
-        for (const m of [...new Set(datesBetween(l.from, l.to).map(d => d.slice(0, 7)))]) {
+        for (const m of [...new Set(datesBetween(l.from, l.to).map(d => d.slice(0, 7)))].filter(m => app.isAdmin || !isClosed(m))) { // closed months: only the coordinator edits them
           const docA = await store.getRosterDoc(m, l.uid), shifts = cloneShifts(docA.shifts), gone = [];
           for (const d of datesBetween(l.from, l.to).filter(x => x.slice(0, 7) === m)) if ((shifts[d] || []).length) { shifts[d].forEach(c => gone.push({ date: d, shift: c })); delete shifts[d]; }
           if (!gone.length) continue;
