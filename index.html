@@ -876,6 +876,43 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
   .masthead:not(.compact) .clock { margin-right: 8px; }
   .masthead:not(.compact) .who { order: 2; align-self: flex-start; margin: 14px max(16px, env(safe-area-inset-right, 0px)) 0 0; }
 }
+/* Swaps: summary tiles, option cards for the kind of change, requests with a status edge */
+.sw-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.ck-tiles button.tile { cursor: pointer; } .ck-tiles button.tile:hover { border-color: var(--accent); }
+.sw-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.sw-types button { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 12px; border-radius: 14px; font-weight: 500; color: var(--ink); }
+.sw-types button > svg { flex: none; margin-top: 1px; color: var(--muted); }
+.sw-types button > span { display: grid; gap: 3px; }
+.sw-types button b { font-weight: 700; font-size: .92rem; }
+.sw-types button small { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.sw-types button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sw-types button[aria-pressed="true"] > svg, .sw-types button[aria-pressed="true"] b { color: var(--accent); }
+.item.rq { border-radius: 16px; padding: 14px; gap: 10px; border-left: 4px solid var(--line); }
+.item.rq-pending { border-left-color: var(--warn); } .item.rq-accepted, .item.rq-done { border-left-color: var(--ok); }
+/* Team: summary tiles, people with their initials, settings under their own heading */
+#team-wait, #team-roster, #team-off { grid-column: 1 / -1; }
+#team-wait .list, #team-roster .list, #team-off .list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.item.person { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; border-radius: 14px; }
+.item.person > .av { width: 40px; height: 40px; margin: 0; font-size: .85rem; }
+.p-main { display: grid; gap: 1px; min-width: 0; } .p-main b { font-weight: 700; } .p-contact { overflow-wrap: anywhere; }
+.item.person .btns { grid-column: 1 / -1; margin: 0; }
+.team-sep { grid-column: 1 / -1; margin: 14px 0 -6px; font-size: 1.15rem; }
+/* Welcome: the hospital faintly behind, the quote on a glass card, a thin bar showing when it moves on */
+#welcome { isolation: isolate; overflow: hidden; }
+.wl-bg { position: absolute; inset: -20px; z-index: -1; background: url(assets/hospital-900.webp) center 60% / cover; opacity: .2; filter: blur(3px) saturate(.7); animation: wl-drift 9s ease-out forwards; }
+@keyframes wl-drift { from { transform: scale(1.08); } to { transform: none; } }
+.wl-sub { text-transform: none; letter-spacing: .01em; font-size: .92rem; font-weight: 600; }
+.wl-quote { position: relative; margin-top: 26px; max-width: 32rem; padding: 26px 24px 18px; border-radius: 20px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: left; }
+.wl-quote::before { content: "\201C"; position: absolute; top: -20px; left: 18px; font-family: var(--f-display); font-size: 4rem; line-height: 1; color: var(--brand-red); }
+.wl-quote blockquote { font-style: normal; font-weight: 500; font-size: clamp(1.02rem, 3.9vw, 1.22rem); }
+.wl-quote blockquote::before, .wl-quote blockquote::after { content: none; }
+.wl-quote figcaption { margin-top: 12px; font-weight: 600; }
+.wl-foot { position: absolute; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; display: grid; justify-items: center; gap: 10px; opacity: 0; animation: wl-rise .5s 1.6s forwards; }
+.wl-foot .wl-skip { position: static; opacity: 1; animation: none; }
+.wl-bar { width: 120px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
+.wl-bar i { display: block; height: 100%; background: rgba(255,255,255,.75); transform-origin: left; transform: scaleX(0); animation: wl-fill var(--wl-stay, 5s) 1.55s linear forwards; }
+@keyframes wl-fill { to { transform: scaleX(1); } }
+:root.iqbal .wl-quote::before { color: #8fe3a9; }
 </style>
 </head>
 <body>
@@ -885,6 +922,7 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
   try { const t = new Date(Date.now() + 5 * 3600e3); if (t.getUTCMonth() === 10 && t.getUTCDate() === 9) document.documentElement.classList.add("iqbal"); } catch (e) {}
 </script>
 <div id="welcome" hidden aria-hidden="true">
+  <div class="wl-bg"></div>
   <div class="wl-stage">
     <svg class="wl-arc" viewBox="0 0 200 200" aria-hidden="true">
       <circle class="wl-glow" cx="100" cy="100" r="90"/>
@@ -895,7 +933,7 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
   <p class="wl-hello" id="wl-hello">Welcome to Eastridge Primecare</p>
   <p class="wl-sub">Doctor's Duty Roster</p>
   <figure class="wl-quote" id="wl-quote" hidden><blockquote id="wl-q"></blockquote><figcaption id="wl-by"></figcaption></figure>
-  <span class="wl-skip">Tap anywhere to continue</span>
+  <div class="wl-foot"><span class="wl-bar"><i></i></span><span class="wl-skip">Tap anywhere to continue</span></div>
 </div>
 <script>
   // Decide before the page paints, so the roster never flashes underneath the welcome screen.
@@ -2463,11 +2501,22 @@ function renderRegistered() {
 }
 function renderTeam() {
   const pend = pendingDoctors(), ok = sortedDoctors(), dis = app.busy ? "disabled" : "";
-  const row = (d, btns) => `<div class="item"><div class="head"><b>${esc(d.name || "No name")}</b><span class="muted small">${d.designation ? esc(d.designation) + " · " : ""}${esc(d.dept || "No department")}</span></div>${d.email || d.phone ? `<p class="small muted">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}${esc(d.phone || "")}</p>` : ""}<div class="btns">${btns}</div></div>`;
-  return `<div class="grid2">
+  const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b><span class="muted small">${d.designation ? esc(d.designation) + " · " : ""}${esc(d.dept || "No department")}</span>${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}${esc(d.phone || "")}</span>` : ""}</div><div class="btns">${btns}</div></div>`;
+  const st = state.staff ? staffStatus() : null, tile = (to, n, label, cls) => `<button class="tile ${cls || ""}" data-act="jump" data-to="${to}"><b>${n}</b><span>${label}</span></button>`;
+  return `<div class="ck-tiles">${tile("team-wait", pend.length + changeRequests().length, "waiting for your approval", pend.length + changeRequests().length ? "wn" : "good")}${tile("team-roster", ok.length, "on the duty roster")}${tile("team-off", offRosterStaff().length, "not on the duty roster")}${st && st.length ? tile("staff-panel", st.filter(x => x.state === "ok").length + "/" + st.length, "expected staff registered", st.length && st.every(x => x.state === "ok") ? "good" : "") : tile("reg-list", registered().length, "registered")}</div>
+  <div class="grid2">
     ${changeRequests().length ? `<section class="panel" style="grid-column:1/-1" id="pc-list"><h2>Name and number changes to approve (${changeRequests().length})</h2><div class="list">${changeRequests().map(d => { const pc = d.pendingChange; return `<div class="item"><div class="head"><b>${esc(d.name)}</b><span class="muted small">${esc(d.dept || "")}</span></div>
       ${pc.name ? `<p class="small">Name: ${esc(d.name)} → <b>${esc(pc.name)}</b></p>` : ""}${pc.phone ? `<p class="small">WhatsApp: ${esc(d.phone || "none")} → <b>${esc(pc.phone)}</b></p>` : ""}
       <div class="btns"><button class="btn primary" data-act="pc-approve" data-id="${esc(d.uid)}" id="pca-${esc(d.uid)}" ${app.busy ? "disabled" : ""}>Approve</button><button class="btn" data-act="pc-decline" data-id="${esc(d.uid)}" id="pcd-${esc(d.uid)}" ${app.busy ? "disabled" : ""}>Decline</button></div></div>`; }).join("")}</div></section>` : ""}
+    <section class="panel" id="team-wait"><h2>Waiting for approval</h2>${pend.length ? `<div class="list">${pend.map(d => row(d, `<button class="btn primary" data-act="approve" data-id="${esc(d.uid)}" id="ap-${esc(d.uid)}" ${dis}>Approve</button><button class="btn danger" data-act="reject-doc" data-id="${esc(d.uid)}" id="rj-${esc(d.uid)}" ${dis}>Reject</button>`)).join("")}</div>` : `<p class="muted">No one is waiting. New sign-ups appear here.</p>`}
+      <p class="muted small">Only approve people you recognise. Approved doctors see the full roster and can change duties.</p></section>
+    <section class="panel" id="team-roster"><h2>On the duty roster (${ok.length})</h2>${ok.length ? `<div class="list">${ok.map(d => row(d, d.uid === app.uid ? `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>I don't do duties: take me off</button>` :
+      state.confirmRevoke === d.uid ? `<span class="small">Remove ${esc(d.name)}'s access?</span><button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv-${esc(d.uid)}" ${dis}>Yes, remove</button><button class="btn" data-act="revoke-cancel" id="rvc-${esc(d.uid)}">Keep</button>` :
+      `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>Take off duty roster</button><button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva-${esc(d.uid)}">Remove access</button>`)).join("")}</div>` : `<p class="muted">No doctors on the duty roster yet.</p>`}
+      <p class="muted small">Removing access keeps their past rosters and change log, and puts their account back to waiting for approval.</p></section>
+    <section class="panel" id="team-off"><h2>Staff not on the duty roster (${offRosterStaff().length})</h2>${offRosterStaff().length ? `<div class="list">${offRosterStaff().map(d => row(d, `${d.uid === app.uid ? `<span class="muted small">This is you.</span>` : ""}<button class="btn" data-act="roster-on" data-id="${esc(d.uid)}" id="on-${esc(d.uid)}" ${dis}>Put on duty roster</button>${d.uid !== app.uid ? (state.confirmRevoke === d.uid ? `<button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv2-${esc(d.uid)}" ${dis}>Yes, remove access</button><button class="btn" data-act="revoke-cancel" id="rvc2-${esc(d.uid)}">Keep</button>` : `<button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva2-${esc(d.uid)}">Remove access</button>`) : ""}`)).join("")}</div>` : `<p class="muted">No one. Use this for MSA or admin staff who need to see the roster but don't do duties.</p>`}
+      <p class="muted small">They can see the roster, but they don't appear on it, in the checks, or in swap lists.</p></section>
+    <h2 class="team-sep">Lists and settings</h2>
     ${renderRegistered()}
     ${renderHodAssign()}
     ${renderStaff()}
@@ -2476,14 +2525,6 @@ function renderTeam() {
     ${renderOpdForm()}
     ${renderConsultantPhones()}
     ${renderCoverGroups()}
-    <section class="panel"><h2>Waiting for approval</h2>${pend.length ? `<div class="list">${pend.map(d => row(d, `<button class="btn primary" data-act="approve" data-id="${esc(d.uid)}" id="ap-${esc(d.uid)}" ${dis}>Approve</button><button class="btn danger" data-act="reject-doc" data-id="${esc(d.uid)}" id="rj-${esc(d.uid)}" ${dis}>Reject</button>`)).join("")}</div>` : `<p class="muted">No one is waiting. New sign-ups appear here.</p>`}
-      <p class="muted small">Only approve people you recognise. Approved doctors see the full roster and can change duties.</p></section>
-    <section class="panel"><h2>On the duty roster (${ok.length})</h2>${ok.length ? `<div class="list">${ok.map(d => row(d, d.uid === app.uid ? `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>I don't do duties: take me off</button>` :
-      state.confirmRevoke === d.uid ? `<span class="small">Remove ${esc(d.name)}'s access?</span><button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv-${esc(d.uid)}" ${dis}>Yes, remove</button><button class="btn" data-act="revoke-cancel" id="rvc-${esc(d.uid)}">Keep</button>` :
-      `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>Take off duty roster</button><button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva-${esc(d.uid)}">Remove access</button>`)).join("")}</div>` : `<p class="muted">No doctors on the duty roster yet.</p>`}
-      <p class="muted small">Removing access keeps their past rosters and change log, and puts their account back to waiting for approval.</p></section>
-    <section class="panel"><h2>Staff not on the duty roster (${offRosterStaff().length})</h2>${offRosterStaff().length ? `<div class="list">${offRosterStaff().map(d => row(d, `${d.uid === app.uid ? `<span class="muted small">This is you.</span>` : ""}<button class="btn" data-act="roster-on" data-id="${esc(d.uid)}" id="on-${esc(d.uid)}" ${dis}>Put on duty roster</button>${d.uid !== app.uid ? (state.confirmRevoke === d.uid ? `<button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv2-${esc(d.uid)}" ${dis}>Yes, remove access</button><button class="btn" data-act="revoke-cancel" id="rvc2-${esc(d.uid)}">Keep</button>` : `<button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva2-${esc(d.uid)}">Remove access</button>`) : ""}`)).join("")}</div>` : `<p class="muted">No one. Use this for MSA or admin staff who need to see the roster but don't do duties.</p>`}
-      <p class="muted small">They can see the roster, but they don't appear on it, in the checks, or in swap lists.</p></section>
   </div>`;
 }
 function renderProfileForm() {
@@ -2903,19 +2944,20 @@ function renderChanges() {
   const fullLog = app.canEdit || app.sample; // only coordinators see other people's changes
   const history = fullLog ? state.requests.filter(r => r.month === month && r.status !== "pending") : [];
   const othersPending = fullLog ? pendingList().filter(r => r.from !== app.uid && r.to !== app.uid && r.month === month) : [];
-  let html = `<div class="grid2">`;
-  html += `<section class="panel"><h2>Waiting for your answer</h2>${incoming.length ? `<div class="list">${incoming.map(r => {
+  const tile = (to, n, label, cls) => `<button class="tile ${cls || ""}" data-act="jump" data-to="${to}"><b>${n}</b><span>${label}</span></button>`;
+  let html = `<div class="ck-tiles sw-tiles">${tile("sw-in", incoming.length, "waiting for your answer", incoming.length ? "wn" : "")}${tile("sw-out", outgoing.length + othersPending.length, "sent and waiting")}${fullLog ? tile("sw-log", history.length, "changes logged this month") : ""}</div><div class="grid2">`;
+  html += `<section class="panel" id="sw-in"><h2>Waiting for your answer</h2>${incoming.length ? `<div class="list">${incoming.map(r => {
     const pv = previewWarnings(r);
-    return `<div class="item"><div class="head"><span class="pill pending">${r.type === "swap" ? "Swap" : "Cover"}</span><span class="muted small">${when(r.createdAt)}</span></div>
+    return `<div class="item rq rq-pending"><div class="head"><span class="pill pending">${r.type === "swap" ? "Swap" : "Cover"}</span><span class="muted small">${when(r.createdAt)}</span></div>
       ${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}
       ${pv.error ? `<div class="note bad">${esc(pv.error)}</div>` : ""}${pv.warns.map(w => `<div class="note">If you accept: ${esc(w)}</div>`).join("")}
       ${lockedForMe(r.month) ? `<div class="note">${esc(monthLabel(r.month))} is closed, so this can no longer be accepted.</div>` : ""}<div class="btns"><button class="btn primary" data-act="accept" data-id="${esc(r.id)}" id="acc-${esc(r.id)}" ${app.busy || !canAct() || lockedForMe(r.month) ? "disabled" : ""}>Accept</button><button class="btn" data-act="decline" data-id="${esc(r.id)}" id="dec-${esc(r.id)}" ${app.busy || !canAct() ? "disabled" : ""}>Decline</button></div></div>`;
   }).join("")}</div>` : `<p class="muted">Nothing waiting. When a colleague asks you to swap or cover a duty, it shows up here.</p>`}</section>`;
   html += mine && canAct() && lockedForMe(month) ? `<section class="panel"><h2>Ask for a change</h2><p class="muted">${esc(monthLabel(month))} is over and closed, so duties can't be swapped or moved. Ask a coordinator if something needs correcting.</p></section>` : mine && canAct() ? renderRequestForm(month) : `<section class="panel"><h2>Ask for a change</h2><p class="muted">${!canAct() ? "Your account can't make changes yet." : app.myDoc && app.myDoc.offRoster ? "You're not on the duty roster, so you have no duties to swap." + (app.canEdit ? " You can correct any doctor's roster under Edit rosters." : "") : "Set up your doctor profile to swap or move duties."}</p></section>`;
   html += `</div>`;
-  if (outgoing.length || othersPending.length) html += `<section class="panel"><h2>Sent and waiting</h2><div class="list">${[...outgoing, ...othersPending].map(r => `<div class="item"><div class="head"><span class="pill pending">Waiting for ${esc(docName(r.to))}</span><span class="muted small">${when(r.createdAt)}</span></div>${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}${r.from === app.uid ? `<div class="btns">${app.sample ? "" : waButton(r.to, reqText(r), "wa-req-" + r.id)}<button class="btn" data-act="cancel-req" data-id="${esc(r.id)}" id="can-${esc(r.id)}" ${app.busy ? "disabled" : ""}>Cancel request</button></div>` : ""}</div>`).join("")}</div></section>`;
+  if (outgoing.length || othersPending.length) html += `<section class="panel" id="sw-out"><h2>Sent and waiting</h2><div class="list">${[...outgoing, ...othersPending].map(r => `<div class="item rq rq-pending"><div class="head"><span class="pill pending">Waiting for ${esc(docName(r.to))}</span><span class="muted small">${when(r.createdAt)}</span></div>${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}${r.from === app.uid ? `<div class="btns">${app.sample ? "" : waButton(r.to, reqText(r), "wa-req-" + r.id)}<button class="btn" data-act="cancel-req" data-id="${esc(r.id)}" id="can-${esc(r.id)}" ${app.busy ? "disabled" : ""}>Cancel request</button></div>` : ""}</div>`).join("")}</div></section>`;
   const answered = r => r.to === app.uid && r.from !== app.uid && (r.status === "accepted" || r.status === "declined");
-  if (fullLog) html += `<section class="panel"><h2>Change log for ${esc(monthLabel(month))}</h2>${history.length ? `<div class="list">${history.map(r => `<div class="item"><div class="head"><span class="pill ${esc(r.status)}">${STATUS[r.status] || esc(r.status)}</span><span class="muted small">${when(r.decidedAt || r.createdAt)}</span></div>${reqVisual(r)}${r.reason ? `<p class="small muted">${esc(r.reason)}</p>` : ""}${answered(r) && !app.sample ? `<div class="btns">${waButton(r.from, answerText(r), "wa-ans-" + r.id)}</div>` : ""}</div>`).join("")}</div>` : `<p class="muted">No changes this month yet. Uploads, edits, swaps, hand-overs and moves are all recorded here.</p>`}</section>`;
+  if (fullLog) html += `<section class="panel" id="sw-log"><h2>Change log for ${esc(monthLabel(month))}</h2>${history.length ? `<div class="list">${history.map(r => `<div class="item rq rq-${esc(r.status)}"><div class="head"><span class="pill ${esc(r.status)}">${STATUS[r.status] || esc(r.status)}</span><span class="muted small">${when(r.decidedAt || r.createdAt)}</span></div>${reqVisual(r)}${r.reason ? `<p class="small muted">${esc(r.reason)}</p>` : ""}${answered(r) && !app.sample ? `<div class="btns">${waButton(r.from, answerText(r), "wa-ans-" + r.id)}</div>` : ""}</div>`).join("")}</div>` : `<p class="muted">No changes this month yet. Uploads, edits, swaps, hand-overs and moves are all recorded here.</p>`}</section>`;
   return html;
 }
 function renderRequestForm(month) {
@@ -2945,10 +2987,10 @@ function renderRequestForm(month) {
       <p class="muted small">${f.type === "move" ? "Moving your own duty takes effect straight away and is logged." : "Nothing changes until your colleague accepts. Then both rosters update together."}</p>`;
   }
   return `<section class="panel"><h2>Ask for a change</h2>
-    <div class="seg" role="group" aria-label="Kind of change">
-      <button data-act="form-type" data-type="swap" aria-pressed="${f.type === "swap"}" id="ty-swap">Swap with a colleague</button>
-      <button data-act="form-type" data-type="cover" aria-pressed="${f.type === "cover"}" id="ty-cover">Hand over to a colleague</button>
-      <button data-act="form-type" data-type="move" aria-pressed="${f.type === "move"}" id="ty-move">Move to another day or shift</button>
+    <div class="seg sw-types" role="group" aria-label="Kind of change">
+      <button data-act="form-type" data-type="swap" aria-pressed="${f.type === "swap"}" id="ty-swap">${ic("swap", 20)}<span><b>Swap with a colleague</b><small>Trade one of your duties for one of theirs</small></span></button>
+      <button data-act="form-type" data-type="cover" aria-pressed="${f.type === "cover"}" id="ty-cover">${ic("user", 20)}<span><b>Hand over to a colleague</b><small>They work your duty, you give nothing back</small></span></button>
+      <button data-act="form-type" data-type="move" aria-pressed="${f.type === "move"}" id="ty-move">${ic("clock", 20)}<span><b>Move to another day or shift</b><small>Change your own duty, no one else involved</small></span></button>
     </div>${body}</section>`;
 }
 function buildReq() {
@@ -3003,6 +3045,7 @@ const actions = {
   "who-close"() { state.whoOpen = false; render(); },
   "more-open"() { state.moreOpen = true; render(); },
   "more-close"() { state.moreOpen = false; render(); },
+  jump(b) { const el = document.getElementById(b.dataset.to); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
   month(b) { state.month = addMonths(state.month, +b.dataset.d); state.upload = null; if (app.sample) { const s = buildSample(); state.rosters = s.rosters; state.requests = s.requests; } else subscribeMonth(); resetForm(); render(); },
   "goto-month"(b) { const u = state.upload; state.month = b.dataset.month; if (!app.sample) subscribeMonth(); if (u) state.upload = reparse(u); render(); },
   "profile-open"() { const d = app.sample ? me() : app.myDoc; state.profile = { changing: false, newName: "", newPhone: "", name: d ? d.name : "", dept: d ? d.dept || "" : "", designation: d ? d.designation || "" : "", phone: d ? d.phone || "" : "" }; state.profileOpen = true; render(); setTimeout(() => { const el = $("#pf-name"); if (el) el.focus(); }, 0); },
@@ -4455,13 +4498,52 @@ const QUOTES = [
   ["Write it down. Tired memories fade.", ""],
   ["A hospital is made of small acts of care, repeated every day.", ""],
   ["The patient in front of you is the most important person in the building.", ""],
+  // Added December 2026: a new deck shows these first.
+  ["And consult them in the matter. Then when you have decided, put your trust in Allah.", "Qur'an 3:159"],
+  ["Your Lord has not forsaken you, nor is He displeased.", "Qur'an 93:3"],
+  ["So remember Me; I will remember you.", "Qur'an 2:152"],
+  ["Whoever believes in Allah and the Last Day, let him speak good or keep silent.", "Hadith, Sahih al-Bukhari"],
+  ["Every act of goodness is charity.", "Hadith, Sahih al-Bukhari"],
+  ["Removing something harmful from the road is charity.", "Hadith, Sahih Muslim"],
+  ["Be in this world as though you were a stranger or a traveller.", "Hadith, Sahih al-Bukhari"],
+  ["In nothing do people come nearer to the gods than in giving health to others.", "Cicero"],
+  ["It is much more important to know what sort of a patient has a disease than what sort of a disease a patient has.", "Attributed to Sir William Osler"],
+  ["You can't ever reach perfection, but you can believe in an asymptote toward which you are ceaselessly striving.", "Paul Kalanithi"],
+  ["People will forget what you said, people will forget what you did, but people will never forget how you made them feel.", "Attributed to Maya Angelou"],
+  ["Courage doesn't always roar. Sometimes courage is the quiet voice at the end of the day saying, I will try again tomorrow.", "Mary Anne Radmacher"],
+  ["If you can't fly then run, if you can't run then walk, if you can't walk then crawl, but whatever you do you have to keep moving forward.", "Martin Luther King Jr."],
+  ["Kindness is the language which the deaf can hear and the blind can see.", "Attributed to Mark Twain"],
+  ["While we teach, we learn.", "Seneca"],
+  ["Never give up, for that is just the place and time that the tide will turn.", "Harriet Beecher Stowe"],
+  ["Fajr after a night shift is its own kind of quiet. Well done.", ""],
+  ["Check the drug chart twice. Tired eyes skip lines.", ""],
+  ["Hand over the worries too, not just the jobs.", ""],
+  ["A cup of chai and a two-minute break isn't laziness. It's maintenance.", ""],
+  ["The nurse who calls you at 4 am is on your side. Say thank you.", ""],
+  ["Sign, date and time every note. Future you will be grateful.", ""],
+  ["For an anxious family, five minutes of your time is treatment too.", ""],
+  ["Swapping a duty is a favour. Return it when you can.", ""],
+  ["Ask the patient what worries them most. It's often not what you think.", ""],
+  ["Escalate early, document clearly, sleep soundly.", ""],
+  ["The quietest patient on the ward may be the sickest. Walk round once more.", ""],
+  ["Your colleague's hard shift today might be yours tomorrow. Help where you can.", ""],
+  ["New doctors learn from how you behave, not just from what you say.", ""],
+  ["No one remembers the doctor who rushed. Everyone remembers the one who listened.", ""],
+  ["Go home on time when you can. The roster will still be here tomorrow.", ""],
+  ["Every handover is a promise. Keep it short and keep it complete.", ""],
 ];
+const QUOTES_FRESH = QUOTES.findIndex(q => q[1] === "Qur'an 3:159");
 function nextQuote() {
   let deck = null;
-  try { deck = JSON.parse(localStorage.getItem("quote-deck-2") || "null"); } catch (_) {}
-  if (!Array.isArray(deck) || !deck.length || deck.some(i => !QUOTES[i])) { deck = QUOTES.map((_, i) => i); for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } }
+  try { deck = JSON.parse(localStorage.getItem("quote-deck-3") || "null"); } catch (_) {}
+  if (!Array.isArray(deck) || !deck.length || deck.some(i => !QUOTES[i])) {
+    const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const all = QUOTES.map((_, i) => i), fresh = (() => { try { return localStorage.getItem("quote-deck-2"); } catch (_) { return null; } })() ? all.filter(i => i >= QUOTES_FRESH) : [];
+    deck = shuffle(all.filter(i => !fresh.includes(i))).concat(shuffle(fresh)); // popped from the end: someone who has seen the old deck gets the new quotes first
+    try { localStorage.removeItem("quote-deck-2"); } catch (_) {}
+  }
   const i = deck.pop();
-  try { localStorage.setItem("quote-deck-2", JSON.stringify(deck)); } catch (_) {}
+  try { localStorage.setItem("quote-deck-3", JSON.stringify(deck)); } catch (_) {}
   return QUOTES[i];
 }
 /* Welcome effect: shown once per browser session, skipped for people who prefer reduced motion.
@@ -4473,10 +4555,10 @@ function startWelcome() {
   const iq = document.documentElement.classList.contains("iqbal") ? QUOTES.filter(x => x[1] === "Allama Iqbal") : null;
   const [q, by] = iq ? iq[Math.floor(Math.random() * iq.length)] : nextQuote(), words = q.split(/\s+/).length, stay = 1550 + Math.min(7000, Math.max(3000, 1200 + words * 330));
   $("#wl-q").textContent = q; $("#wl-by").textContent = by ? "— " + by : ""; $("#wl-quote").hidden = false; el.classList.add("has-quote");
-  el.style.animationDelay = (stay + 2000) + "ms"; // the CSS safety net that hides the screen if scripts stall
+  el.style.animationDelay = (stay + 2000) + "ms"; el.style.setProperty("--wl-stay", (stay - 1550) + "ms"); // the CSS safety net that hides the screen if scripts stall
   const greet = setTimeout(() => {
     const n = app.myDoc && app.myDoc.name;
-    if (n) $("#wl-hello").textContent = "Welcome back, " + n;
+    if (n) $("#wl-hello").textContent = greeting() + ", " + shortName(n);
   }, 950);
   let done = false;
   const finish = () => {
