@@ -30,7 +30,7 @@ await t("pending can't write rosters", as("pat").doc(`rosters/${M}_pat`).set({ m
 await t("approved reads rosters (month query)", as("amy").collection("rosters").where("month", "in", ["2026-10", `${M}`]).get(), true);
 await t("approved lists doctors", as("amy").collection("doctors").get(), true);
 await t("approved writes own roster", as("amy").doc(`rosters/${M}_amy`).set(R("amy")), true);
-await t("approved writes colleague roster (swap accept)", as("ben").doc(`rosters/${M}_amy`).set(R("ben")), true);
+await t("can't save a colleague's roster without an accepted request", as("ben").doc(`rosters/${M}_amy`).set(R("ben")), false);
 await t("roster id must match month_doctor", as("amy").doc(`rosters/${M}_ben`).set(R("amy")), false);
 await t("roster updatedBy must be self", as("amy").doc(`rosters/${M}_amy`).set(R("ben")), false);
 await t("approved can't write a closed (past) month", as("amy").doc("rosters/2026-09_amy").set({ month: "2026-09", doctorId: "amy", shifts: {}, updatedBy: "amy" }), false);
@@ -61,6 +61,9 @@ await t("doctor reads their own extended-duty status", as("amy").collection("ext
 await t("doctor can't read colleagues' extended duties", as("ben").collection("extended").where("doctorId", "==", "amy").get(), false);
 await t("coordinator approves an extended duty", as("boss").doc(`extended/${M}_amy_${M}-03N`).set(EXT("approved", "boss")), true);
 await t("coordinator lists pending approvals", as("boss").collection("extended").where("status", "==", "pending").get(), true);
+await t("doctor can't reset an approved extended duty to waiting", as("amy").doc(`extended/${M}_amy_${M}-03N`).set(EXT("pending", "amy")), false);
+await t("colleague can't reset it either", as("ben").doc(`extended/${M}_amy_${M}-03N`).set(EXT("pending", "ben")), false);
+await t("doctor asks again when the stretch itself changed", as("amy").doc(`extended/${M}_amy_${M}-03N`).set({ ...EXT("pending", "amy"), key: `${M}-03N>${M}-04E` }), true);
 const COV = (uid, answer) => ({ month: `${M}`, date: `${M}-03`, shift: "N", dept: "ICU / HDU", uid, fromDept: "ER", answer, at: 1 });
 await t("doctor says they're covering an empty station", as("amy").doc(`cover/${M}-03_N_ICU-HDU_amy`).set(COV("amy", "yes")), true);
 await t("doctor changes their own cover answer", as("amy").doc(`cover/${M}-03_N_ICU-HDU_amy`).set(COV("amy", "no")), true);
@@ -166,6 +169,25 @@ await t("the doctor can't change or close the report", as("amy").doc("absences/a
 await t("the HOD can't close it with a leave deduction", as("ben").doc("absences/a1").update({ status: "closed", outcome: { leave: "none", days: 0 } }), false);
 await t("the HOD can withdraw their own open report", as("ben").doc("absences/a1").update({ status: "withdrawn", closedAt: 2 }), true);
 await t("coordinator closes a report and charges Casual leave", as("boss").doc("absences/a2").update({ status: "closed", outcome: { leave: "casual", days: 1, note: "", closedBy: "boss", closedAt: 3 } }), true);
+// ---- who may save someone else's roster, and what goes in the change log ----
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  await db.doc("doctors/dan").set({ uid: "dan", name: "Dr Dan", approved: true, hod: "medicine" });
+  await db.doc("requests/r3").set({ type: "swap", status: "pending", from: "amy", to: "ben", by: "amy", month: `${M}` });
+  await db.doc("requests/r4").set({ type: "cover", status: "pending", from: "amy", to: "carl", by: "amy", month: `${M}` }); });
+const RV = (doc, by, via) => ({ month: `${M}`, doctorId: doc, shifts: { [`${M}-05`]: ["E"] }, updatedBy: by, ...(via ? { via } : {}) });
+{ const db = as("ben"), b = db.batch();
+  b.update(db.doc("requests/r3"), { status: "accepted", decidedAt: 1, decidedBy: "ben" });
+  b.set(db.doc(`rosters/${M}_amy`), RV("amy", "ben", "r3")); b.set(db.doc(`rosters/${M}_ben`), RV("ben", "ben", "r3"));
+  await t("colleague accepts: both rosters and the request saved in one step", b.commit(), true); }
+await t("can't save a colleague's roster against a request still waiting", as("carl").doc(`rosters/${M}_amy`).set(RV("amy", "carl", "r4")), false);
+await t("can't use a request meant for someone else", as("carl").doc(`rosters/${M}_amy`).set(RV("amy", "carl", "r3")), false);
+await t("HOD saves a team member's roster (allotting a duty)", as("ben").doc(`rosters/${M}_dan`).set(RV("dan", "ben")), true);
+await t("HOD can't save a roster outside their group", as("ben").doc(`rosters/${M}_carl`).set(RV("carl", "ben")), false);
+await t("doctor can't log a swap as already done", as("amy").collection("requests").add({ type: "swap", status: "done", from: "amy", to: "ben", by: "amy", month: `${M}` }), false);
+await t("doctor logs an edit to their own roster", as("amy").collection("requests").add({ type: "edit", status: "done", from: "amy", by: "amy", month: `${M}` }), true);
+await t("doctor can't log edits about a colleague", as("amy").collection("requests").add({ type: "edit", status: "done", from: "dan", by: "amy", month: `${M}` }), false);
+await t("can't create a waiting 'edit' request in a colleague's name", as("ben").collection("requests").add({ type: "edit", status: "pending", from: "amy", to: "ben", by: "ben", month: `${M}` }), false);
+await t("HOD logs an edit for a team member", as("ben").collection("requests").add({ type: "edit", status: "done", from: "dan", by: "ben", month: `${M}` }), true);
 await t("admin removes access", as("boss").doc("doctors/ben").update({ approved: false }), true);
 await t("removed doctor loses roster access", as("ben").collection("rosters").get(), false);
 console.log(`\n${pass} passed, ${fail} failed`);

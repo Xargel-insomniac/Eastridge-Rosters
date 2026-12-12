@@ -1026,8 +1026,8 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 <script src="assets/vendor/firebase-app-compat-12.19.0.js"></script>
 <script src="assets/vendor/firebase-auth-compat-12.19.0.js"></script>
 <script src="assets/vendor/firebase-firestore-compat-12.19.0.js"></script>
-<script src="assets/vendor/firebase-app-check-compat-12.19.0.js"></script>
 <script src="firebase-config.js"></script>
+<script>if (window.APP_CHECK_SITE_KEY) document.write('<script src="assets/vendor/firebase-app-check-compat-12.19.0.js"><\/script>');</script>
 <script>
 /* ===== LOGIC START ===== */
 const SHIFTS = [
@@ -1348,9 +1348,10 @@ function parseOpdSheet(rows) {
 
 /* ---------- app state ---------- */
 const app = { db: null, user: null, uid: null, isOwner: false, canEdit: false, canWrite: null, readOnly: false, sample: false, live: false, loading: true, busy: false, phase: "starting", myDoc: null, isAdmin: false, email: "", allDoctors: {}, liveDoctors: {} };
-const now = new Date();
+const pkDay = () => { const t = new Date(Date.now() + 5 * 3600e3); return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()]; };
+const now = pkDay();
 const state = {
-  month: monthKey(now.getFullYear(), now.getMonth() + 1),
+  month: monthKey(now[0], now[1]),
   tab: "board", dept: "all", mineOnly: false,
   doctors: {}, rosters: {}, requests: [],
   drafts: {}, editFor: null, upload: null, pasteText: "",
@@ -1359,7 +1360,10 @@ const state = {
   profileOpen: false, profile: { name: "", dept: "", designation: "", phone: "" },
   form: { type: "swap", give: "", colleague: "", take: "", moveDate: "", moveShift: "M", note: "" },
 };
-const todayKey = ymd(now.getFullYear(), now.getMonth() + 1, now.getDate());
+let todayKey = ymd(...now);
+// Doctors on nights keep the app open past midnight: move "today" on when the date changes.
+function checkNewDay() { const d = ymd(...pkDay()); if (d !== todayKey) { todayKey = d; render(); } }
+setInterval(checkNewDay, 60e3); document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNewDay(); });
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeId = s => String(s).replace(/[^A-Za-z0-9_\-.~:@]/g, c => "+" + c.charCodeAt(0).toString(16));
@@ -1613,13 +1617,44 @@ const store = {
     return s.exists ? { shifts: cloneShifts(s.data().shifts || {}), away: { ...(s.data().away || {}) } } : { shifts: {}, away: {} };
   },
   async getRoster(month, id) { return (await store.getRosterDoc(month, id)).shifts; },
-  async saveRoster(month, id, shifts, away) {
+  // The saved roster document. `via` names the accepted request when saving a colleague's roster (the rules check it).
+  rosterData(month, id, shifts, away, via) {
     shifts = onlyMonth(shifts, month);
     // keep each remaining duty's department; drop entries for duties that were removed
     const src = away || (state.away[month] || {})[id] || {}, kept = {};
     for (const k in src) { const [d, c] = k.split("|"); if (hasDuty(shifts, d, c) && src[k] !== deptOfId(id)) kept[k] = src[k]; }
-    if (app.sample) { (state.rosters[month] ||= {})[id] = shifts; (state.away[month] ||= {})[id] = kept; return; }
-    await dbCall(() => app.db.collection("rosters").doc(month + "_" + safeId(id)).set({ month, doctorId: id, shifts, away: kept, updatedAt: Date.now(), updatedBy: app.uid }));
+    return { month, doctorId: id, shifts, away: kept, updatedAt: Date.now(), updatedBy: app.uid, ...(via ? { via } : {}) };
+  },
+  async saveRoster(month, id, shifts, away) {
+    const data = store.rosterData(month, id, shifts, away);
+    if (app.sample) { (state.rosters[month] ||= {})[id] = data.shifts; (state.away[month] ||= {})[id] = data.away; return; }
+    await dbCall(() => app.db.collection("rosters").doc(month + "_" + safeId(id)).set(data));
+  },
+  /* Accept a swap or hand-over: read both rosters and the request, then save both rosters and mark the request accepted
+     in one transaction, so a dropped connection or two colleagues accepting at once can't leave a duty on two rosters.
+     Returns the rosters before and after, or { error } when the duty has changed (the request is then closed as failed). */
+  async acceptRequest(r) {
+    const names = { from: docName(r.from), to: docName(r.to) }, stamp = { decidedAt: Date.now(), decidedBy: app.uid };
+    if (app.sample) {
+      const docA = await store.getRosterDoc(r.month, r.from), docB = await store.getRosterDoc(r.month, r.to), plan = planChange(r, docA.shifts, docB.shifts, names);
+      if (plan.error) { await store.updateRequest(r.id, { status: "failed", reason: plan.error, ...stamp }); return { error: plan.error }; }
+      const aw = awayAfter(r, docA, docB);
+      await store.saveRoster(r.month, r.to, plan.B, aw.B); await store.saveRoster(r.month, r.from, plan.A, aw.A); await store.updateRequest(r.id, { status: "accepted", ...stamp });
+      return { A: docA.shifts, B: docB.shifts, plan };
+    }
+    const ref = id => app.db.collection("rosters").doc(r.month + "_" + safeId(id)), refR = app.db.collection("requests").doc(r.id);
+    const asDoc = s => s.exists ? { shifts: cloneShifts(s.data().shifts || {}), away: { ...(s.data().away || {}) } } : { shifts: {}, away: {} };
+    return dbCall(() => app.db.runTransaction(async t => {
+      const [sA, sB, sR] = [await t.get(ref(r.from)), await t.get(ref(r.to)), await t.get(refR)];
+      if (!sR.exists || sR.data().status !== "pending") return { error: "This request has already been answered." };
+      const docA = asDoc(sA), docB = asDoc(sB), plan = planChange(r, docA.shifts, docB.shifts, names);
+      if (plan.error) { t.update(refR, { status: "failed", reason: plan.error, ...stamp }); return { error: plan.error }; }
+      const aw = awayAfter(r, docA, docB);
+      t.update(refR, { status: "accepted", ...stamp });
+      t.set(ref(r.to), store.rosterData(r.month, r.to, plan.B, aw.B, r.id));
+      t.set(ref(r.from), store.rosterData(r.month, r.from, plan.A, aw.A, r.id));
+      return { A: docA.shifts, B: docB.shifts, plan };
+    }));
   },
   async addRequest(data) {
     data = { ...data, createdAt: Date.now(), by: app.uid };
@@ -3543,16 +3578,13 @@ const actions = {
     const r = [...pendingList(), ...state.requests].find(x => x.id === b.dataset.id); if (!r || r.to !== app.uid) return;
     const win = waWindow();
     const ok = await guarded(async () => {
-      const docA = await store.getRosterDoc(r.month, r.from), docB = await store.getRosterDoc(r.month, r.to), A = docA.shifts, B = docB.shifts, aw = awayAfter(r, docA, docB);
-      const plan = planChange(r, A, B, { from: docName(r.from), to: docName(r.to) });
-      if (plan.error) { await store.updateRequest(r.id, { status: "failed", reason: plan.error, decidedAt: Date.now(), decidedBy: app.uid }); throw { message: plan.error + " The request was closed." }; }
-      await store.saveRoster(r.month, r.to, plan.B, aw.B);
-      await store.saveRoster(r.month, r.from, plan.A, aw.A);
+      const res = await store.acceptRequest(r);
+      if (res.error) throw { message: res.error + (/already been answered/.test(res.error) ? "" : " The request was closed.") };
+      const { A, B, plan } = res;
       for (const [uid, bef, aft, other] of [[r.from, A, plan.A, r.to], [r.to, B, plan.B, r.from]]) {
         const prev = rosterOf(addMonths(r.month, -1), uid) || {};
         await recordExtended(uid, newStretches({ ...prev, ...bef }, { ...prev, ...aft }, r.month), (r.type === "swap" ? "After swapping with " : "After covering for ") + docName(other), false);
       }
-      await store.updateRequest(r.id, { status: "accepted", decidedAt: Date.now(), decidedBy: app.uid });
     }, "Accepted. Both rosters are updated.");
     if (ok && !app.sample) waSend(win, r.from, answerText({ ...r, status: "accepted" })); else waAbort(win);
   },

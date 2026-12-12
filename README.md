@@ -125,7 +125,7 @@ Send them the site link. Each doctor creates an account, then appears in your **
 | Change own name or WhatsApp number | ✓ (before approval) | only by asking; the coordinator approves | ✓ (for anyone) |
 | Make someone a coordinator | ✗ | ✗ | Firebase console only |
 
-Approved doctors can technically write any doctor's roster, because accepting a swap updates both rosters. Every change is recorded in the change log with who made it.
+A doctor's roster can be saved only by that doctor, a coordinator, the doctor's HOD (allotting duties, approving leave), or a colleague accepting that doctor's swap or hand-over request in the same save. Every change is recorded in the change log with who made it.
 
 ## Files
 
@@ -139,7 +139,8 @@ Approved doctors can technically write any doctor's roster, because accepting a 
 | `docs/` | Screenshots used in this README. |
 | `firebase-config.js` | Your Firebase project settings. These values are not secret; access is controlled by the rules. |
 | `firestore.rules` | Database security rules. Paste into the Firebase console, or deploy with `npm run deploy:rules`. |
-| `tests/rules.test.mjs` | 137 automated checks of the security rules (`npm install && npm run test:rules`, needs Java). |
+| `tests/rules.test.mjs` | 150 automated checks of the security rules (`npm install && npm run test:rules`, needs Java). |
+| `tests/app.test.mjs` | Runs the real app in a browser against the rules: leave approval and cover requests, and accepting swaps (`npm run test:app`, needs Java and `npx playwright install chromium`). |
 
 Before `firebase-config.js` is filled in, the site shows a **Connect a database** screen with an example month you can explore. Nothing is saved there.
 

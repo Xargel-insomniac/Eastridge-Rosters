@@ -64,7 +64,9 @@ service cloud.firestore {
         && request.resource.data.doctorId is string
         && request.resource.data.key is string
         && request.resource.data.status in ['pending', 'approved', 'rejected']
-        && (isAdmin() || (request.resource.data.status == 'pending' && request.resource.data.requestedBy == uid()));
+        && (isAdmin() || (request.resource.data.status == 'pending' && request.resource.data.requestedBy == uid()
+            // a coordinator's approval of this same stretch stays; a changed stretch (new key) can be asked again
+            && (resource == null || resource.data.status != 'approved' || resource.data.key != request.resource.data.key)));
       allow delete: if isAdmin();
     }
 
@@ -97,6 +99,8 @@ service cloud.firestore {
     // Leave: doctors apply to their head of department (HOD). Reasons are confidential: only the doctor, the HOD
     // the request was sent to, and coordinators can read a request. The HOD decides; coordinators can decide any.
     function hodOf(g) { return get(/databases/$(database)/documents/settings/contact).data.get('hods', {}).get(g, ''); }
+    // The HOD of the group a doctor chose ('' if none).
+    function hodOfDoctor(id) { return hodOf(get(/databases/$(database)/documents/doctors/$(id)).data.get('hod', '')); }
     match /leaves/{id} {
       allow read: if isAdmin() || (isMember() && (resource.data.uid == uid() || resource.data.hodUid == uid()));
       allow create: if isMember()
@@ -183,9 +187,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Who may save a doctor's roster: the doctor, a coordinator, the doctor's HOD (allotting duties, approving leave),
+    // or a colleague accepting that doctor's swap / hand-over request in the same save (`via` names the request).
+    function rosterWriter(doctorId) {
+      return isAdmin() || doctorId == uid() || hodOfDoctor(doctorId) == uid()
+        || (request.resource.data.get('via', '') is string && request.resource.data.get('via', '') != ''
+            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.to == uid()
+            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.from == doctorId
+            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.type in ['swap', 'cover']
+            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.status == 'accepted');
+    }
     match /rosters/{rosterId} {
       allow read: if isMember();
-      // Approved doctors can write rosters (an accepted swap updates both doctors' rosters).
       // Every change is also recorded in `requests`.
       allow create, update: if isMember()
         && request.resource.data.month is string
@@ -194,6 +207,7 @@ service cloud.firestore {
         && rosterId == request.resource.data.month + '_' + request.resource.data.doctorId
         && request.resource.data.shifts is map
         && request.resource.data.updatedBy == uid()
+        && rosterWriter(request.resource.data.doctorId)
         && monthOpen(request.resource.data.month);
       allow delete: if isAdmin();
     }
@@ -206,8 +220,15 @@ service cloud.firestore {
         && request.resource.data.by == uid()
         && request.resource.data.type in ['swap', 'cover', 'move', 'edit']
         && request.resource.data.status in ['pending', 'done']
-        && (request.resource.data.type in ['edit'] || request.resource.data.from == uid() || isAdmin())
-        && request.resource.data.month is string && monthOpen(request.resource.data.month);
+        && request.resource.data.month is string && monthOpen(request.resource.data.month)
+        && (isAdmin()
+            // swaps and hand-overs are asked for, and only by the doctor giving the duty
+            || (request.resource.data.type in ['swap', 'cover'] && request.resource.data.from == uid() && request.resource.data.status == 'pending')
+            // moving your own duty happens straight away and is logged as done
+            || (request.resource.data.type == 'move' && request.resource.data.from == uid() && request.resource.data.status == 'done')
+            // change-log entries: about your own roster, or a doctor whose HOD you are
+            || (request.resource.data.type == 'edit' && request.resource.data.status == 'done'
+                && (request.resource.data.from == uid() || hodOfDoctor(request.resource.data.from) == uid())));
       // Only the colleague asked can accept or decline; only the sender can cancel.
       // Accepting a request from a closed month is blocked by the roster rule above.
       allow update: if isMember()

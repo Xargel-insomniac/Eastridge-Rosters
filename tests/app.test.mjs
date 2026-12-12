@@ -1,0 +1,93 @@
+// App tests: runs the real page in Chromium against the Firebase emulators, with the real firestore.rules.
+//   npm run test:app   (needs: npm install, and Playwright's Chromium: npx playwright install chromium)
+// Leave: HOD approves sick leave that began in a closed month; cancelling or rejecting leave withdraws its cover requests.
+// Swaps: accepting moves the duty on both rosters in one step; two colleagues accepting the same duty at once can't both get it.
+import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import http from "http"; import fs from "fs"; import path from "path";
+const ROOT = process.env.APP_ROOT || path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+const types = { ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json" };
+http.createServer((q, r) => { const u = q.url.split("?")[0]; const f = path.join(ROOT, u === "/" ? "index.html" : u); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": types[path.extname(f)] || "text/html" }); r.end(b); }); }).listen(5199);
+const cfg = `window.FIREBASE_CONFIG={apiKey:"demo-key",authDomain:"127.0.0.1",projectId:"demo-eastridge",appId:"1:1:web:1"};window.FIREBASE_EMULATOR={host:"127.0.0.1",authPort:9099,firestorePort:8080};`;
+const errs = [], ok = m => console.log("✓", m), bad = m => { errs.push(m); console.log("✗", m); };
+const signup = async email => (await (await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "secret123", returnSecureToken: true }) })).json()).localId;
+const ID = {}; for (const k of ["boss", "mahek", "sana", "bilal", "hina", "rad"]) ID[k] = await signup(k + "@example.com");
+const env = await initializeTestEnvironment({ projectId: "demo-eastridge", firestore: { host: "127.0.0.1", port: 8080, rules: fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8") } });
+const iso = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10), M = today.slice(0, 7), P = iso(M + "-01", -1).slice(0, 7), N = iso(iso(M + "-01", 32).slice(0, 7) + "-01", 0).slice(0, 7);
+const lastP = iso(M + "-01", -1), t1 = iso(today, 1), n10 = N + "-10", n12 = N + "-12";
+const db0 = async fn => { let v; await env.withSecurityRulesDisabled(async c => { v = await fn(c.firestore()); }); return v; };
+await db0(async db => {
+  await db.doc("admins/" + ID.boss).set({ role: "coordinator" });
+  await db.doc("settings/contact").set({ hods: { medicine: ID.mahek } });
+  const D = [[ID.boss, "Dr. Sharjeel", "MSA", "", true], [ID.mahek, "Dr Mahek", "IPD-2 (Medicine) / Dialysis", "", true], [ID.sana, "Dr. Sana Malik", "ER", "medicine"], [ID.bilal, "Dr. Bilal Ahmed", "ER", "medicine"], [ID.hina, "Dr. Hina Raza", "ER", "medicine"], [ID.rad, "Dr. Rad", "Radiology", ""]];
+  for (const [id, name, dept, hod, off] of D) await db.doc("doctors/" + id).set({ uid: id, name, dept, hod, approved: true, phone: "03001234567", ...(off ? { offRoster: true } : {}) });
+  const ros = async (m, id, shifts) => db.doc(`rosters/${m}_${id}`).set({ month: m, doctorId: id, shifts, away: {}, updatedBy: id });
+  await ros(P, ID.sana, { [lastP]: ["M"] }); await ros(M, ID.sana, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {}); await ros(M, ID.bilal, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {});
+  if (t1.slice(0, 7) !== M) { await ros(N, ID.sana, { [t1]: ["E"], [n10]: ["N"], [n12]: ["N"] }); await ros(N, ID.bilal, { [t1]: ["E"] }); } else await ros(N, ID.sana, { [n10]: ["N"], [n12]: ["N"] });
+  // a: sick leave that began last month (closed now), waiting for the HOD
+  await db.doc("leaves/la").set({ uid: ID.sana, name: "Dr. Sana Malik", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "sick", from: lastP, to: t1, reason: "Fever", status: "pending", relief: {}, createdAt: 1 });
+  // b, c: future leave with a duty nobody else covers
+  await db.doc("leaves/lb").set({ uid: ID.sana, name: "Dr. Sana Malik", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "casual", from: n10, to: n10, reason: "Wedding", status: "pending", relief: {}, createdAt: 2 });
+  // swaps: Bilal has a Morning on the 15th of next month and asks colleagues to take it
+  await ros(N, ID.bilal, { ...(t1.slice(0, 7) !== M ? { [t1]: ["E"] } : {}), [N + "-15"]: ["M"], [N + "-16"]: ["E"] });
+  const rq = (id, to, date, shift) => db.doc("requests/" + id).set({ type: "cover", month: N, from: ID.bilal, to, by: ID.bilal, give: { date, shift }, status: "pending", createdAt: Date.now() });
+  await rq("s1", ID.hina, N + "-16", "E"); await rq("s2", ID.hina, N + "-15", "M"); await rq("s3", ID.sana, N + "-15", "M");
+  await db.doc("leaves/lc").set({ uid: ID.sana, name: "Dr. Sana Malik", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "casual", from: n12, to: n12, reason: "Family", status: "pending", relief: {}, createdAt: 3 });
+});
+const browser = await chromium.launch();
+async function open(email) {
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: "block" });
+  await ctx.route(/open-meteo/, rt => rt.abort()); await ctx.route(/^https:\/\/wa\.me\//, rt => rt.fulfill({ body: "ok", contentType: "text/html" }));
+  await ctx.route("**/firebase-config.js", rt => rt.fulfill({ body: cfg, contentType: "text/javascript" }));
+  await ctx.addInitScript(() => { try { sessionStorage.setItem("welcomed", "1"); localStorage.setItem("install-dismissed", "1"); } catch (_) {} });
+  const p = await ctx.newPage(); p.on("pageerror", e => bad(email + " page error: " + e.message)); p.on("dialog", d => d.accept());
+  await p.goto("http://127.0.0.1:5199/"); await p.fill("#au-email", email); await p.fill("#au-pw", "secret123"); await p.click("#au-submit"); await p.waitForSelector("#tab-leave", { timeout: 20000 }); await p.waitForTimeout(1500);
+  if (await p.isVisible('#popup [data-act="popup-later"].btn, #popup button[data-act="popup-later"]')) await p.click('#popup button[data-act="popup-later"]'); // "you have a request" pop-up
+  await p.click("#tab-leave"); await p.waitForTimeout(2500);
+  return p;
+}
+const get = path => db0(async db => (await db.doc(path).get()).data());
+const until = async (fn, ms = 8000) => { for (let t = 0; t < ms; t += 300) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 300)); } return null; };
+const mahek = await open("mahek@example.com"), sana = await open("sana@example.com"), boss = await open("boss@example.com");
+
+// a
+await mahek.waitForSelector("#lva-la:not([disabled])", { timeout: 10000 }).catch(() => {});
+await mahek.click("#lva-la").catch(e => bad("approve button: " + e.message));
+if (await until(async () => (await get("leaves/la"))?.status === "approved")) ok("HOD approves sick leave that began in a closed month (was a permission error)"); else bad("la not approved: " + JSON.stringify(await get("leaves/la")));
+{ const r = await get(`rosters/${P}_${ID.sana}`); if (r.shifts[lastP]) ok("last month's closed roster left as it was"); else bad("closed month changed"); }
+{ const r = await get(`rosters/${t1.slice(0, 7)}_${ID.sana}`); if (!r.shifts[t1]) ok("tomorrow's duty taken off the roster"); else bad("tomorrow's duty still there"); }
+
+// b: ask, then cancel
+const askFor = async (lid) => { await sana.waitForSelector(`[data-act="lv-ask"][data-id="${lid}"]`, { timeout: 10000 }); await sana.click(`[data-act="lv-ask"][data-id="${lid}"]`); await sana.waitForTimeout(500);
+  return until(async () => db0(async db => (await db.collection("requests").where("type", "==", "cover").get()).docs.map(d => ({ id: d.id, ...d.data() })).find(r => r.note && r.give && r.give.date === (lid === "lb" ? n10 : n12)))); };
+const rb = await askFor("lb"); if (rb && rb.status === "pending") ok("Sana asks a colleague to cover her leave duty"); else bad("no cover request b");
+await sana.bringToFront(); await sana.click("#lvx-lb");
+if (await until(async () => (await get("requests/" + rb.id))?.status === "cancelled")) ok("cancelling the leave withdraws the cover request"); else bad("cover request still " + (await get("requests/" + rb.id))?.status);
+
+// c: ask, HOD rejects
+const rc = await askFor("lc"); if (!rc) bad("no cover request c");
+await mahek.click("#lvr-lc").catch(async () => { await mahek.selectOption('select[data-bind="lvFilter"]', "pending"); await mahek.click("#lvr-lc"); });
+if (await until(async () => (await get("leaves/lc"))?.status === "rejected") && await until(async () => (await get("requests/" + rc.id))?.status === "cancelled")) ok("leave not approved: the cover request is withdrawn too"); else bad("c: leave " + (await get("leaves/lc"))?.status + ", request " + (await get("requests/" + rc.id))?.status);
+
+// d: HOD count (Radiology doctor never chooses an HOD)
+await boss.click("#tab-team"); await boss.waitForTimeout(1200);
+{ const t = await boss.textContent("main"); if (/doctor\(s\) haven't chosen/.test(t)) bad("Team tab still says some doctors haven't chosen: " + (t.match(/\d+ doctor\(s\) haven't chosen/) || [])[0]); else ok("Team tab: no false 'haven't chosen their HOD' count (Radiology doctor not counted)"); }
+// e: accepting a hand-over moves the duty on both rosters and closes the request, under the real rules
+const hina = await open("hina@example.com");
+await hina.waitForFunction(() => pendingForMe().some(r => r.id === "s1"), null, { timeout: 10000 }).catch(() => bad("Hina doesn't see request s1"));
+await hina.evaluate(() => actions.accept({ dataset: { id: "s1" } }));
+{ const r = await until(async () => (await get("requests/s1"))?.status === "accepted" && get("requests/s1"));
+  const a = await get(`rosters/${N}_${ID.bilal}`), b = await get(`rosters/${N}_${ID.hina}`);
+  if (r && !(a.shifts[N + "-16"] || []).includes("E") && (b?.shifts[N + "-16"] || []).includes("E")) ok("accepting a hand-over moves the duty and closes the request in one step");
+  else bad("s1: request " + (await get("requests/s1"))?.status + ", Bilal " + JSON.stringify(a.shifts) + ", Hina " + JSON.stringify(b && b.shifts)); }
+// f: Hina and Sana both accept Bilal's Morning at the same moment: only one of them gets it
+await sana.waitForFunction(() => pendingForMe().some(r => r.id === "s3"), null, { timeout: 10000 }).catch(() => bad("Sana doesn't see request s3"));
+const race = id => p => p.evaluate(id => { const r = pendingForMe().find(x => x.id === id); return store.acceptRequest(r).then(x => x.error || "ok", e => "threw: " + (e.code || e.message)); }, id);
+const [h, s] = await Promise.all([race("s2")(hina), race("s3")(sana)]);
+{ const a = await get(`rosters/${N}_${ID.bilal}`), b = await get(`rosters/${N}_${ID.hina}`), c = await get(`rosters/${N}_${ID.sana}`);
+  const has = d => ((d && d.shifts[N + "-15"]) || []).includes("M"), holders = [has(b), has(c)].filter(Boolean).length;
+  const st = [(await get("requests/s2")).status, (await get("requests/s3")).status].sort().join(",");
+  if (!has(a) && holders === 1 && st === "accepted,failed") ok("two colleagues accepting the same duty at once: exactly one gets it, the other request fails");
+  else bad(`race: Hina ${h}, Sana ${s}; Bilal has it ${has(a)}, ${holders} colleague(s) have it, requests ${st}`); }
+console.log(errs.length ? errs.length + " FAILED" : "all passed"); await browser.close(); process.exit(errs.length ? 1 : 0);
