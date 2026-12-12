@@ -913,6 +913,29 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .wl-bar i { display: block; height: 100%; background: rgba(255,255,255,.75); transform-origin: left; transform: scaleX(0); animation: wl-fill var(--wl-stay, 5s) 1.55s linear forwards; }
 @keyframes wl-fill { to { transform: scaleX(1); } }
 :root.iqbal .wl-quote::before { color: #8fe3a9; }
+/* OPD: filter tiles, one search row, softer cards */
+.ck-tiles .tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cs-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .cs-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cs-tiles .tile { padding: 12px; } .cs-tiles .tile b { font-size: 1.6rem; } }
+.cs-filters > .field { flex: 1 1 180px; } .cs-filters > .cs-search { flex: 2 1 240px; }
+.cs-card { border-radius: 16px; padding: 14px; }
+.cs-card.now { background: var(--ok-bg); border-color: transparent; box-shadow: inset 4px 0 0 var(--ok); }
+.cs-head b { font-size: 1rem; }
+.cs-clinic { border-radius: 999px; padding: 3px 9px; }
+.cs-days span { border-radius: 999px; width: 28px; }
+.cs-days span.today { outline: 0; box-shadow: 0 0 0 2px var(--brand-red); }
+.cs-slot { font-family: inherit; font-weight: 600; border-radius: 999px; }
+.cs-group { border-radius: var(--r); }
+/* Incident: rules as labels, a joined-up step line, status tiles and a coloured edge per report */
+.ir-rules { margin: 4px 0 10px; } .ir-rules .chip { display: inline-flex; align-items: center; gap: 6px; }
+.ir-steps { position: relative; }
+.ir-steps::before { content: ""; position: absolute; top: 14px; left: 10%; right: 10%; height: 2px; background: var(--line); }
+.ir-steps li { position: relative; }
+.ir-steps li.on .n { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); }
+.ir-bar { display: none; }
+.ir-step-title { margin-top: 10px; font-size: 1.1rem; }
+.ir-tiles .tile { cursor: pointer; }
+.item.irs-new { border-left-color: var(--warn); } .item.irs-review, .item.irs-qa { border-left-color: var(--accent); } .item.irs-closed { border-left-color: var(--ok); }
 </style>
 </head>
 <body>
@@ -2303,8 +2326,9 @@ function renderIncident() {
   const view = state.irView && list ? list.find(x => x.id === state.irView) : null;
   const shown = (list || []).filter(x => !app.isAdmin || state.irFilter === "all" || (state.irFilter === "open" ? x.status !== "closed" : x.status === state.irFilter));
   return `<div class="grid2">
-  <section class="panel" style="grid-column:1/-1"><h2>Incident report</h2>
-    <p class="muted">Record every incident or occurrence, including near misses, involving patients, visitors, attendants or staff. Report <b>within 24 hours</b>. Fill it in online below (no paper needed), or download the form to print.</p>
+  <section class="panel ir-intro" style="grid-column:1/-1"><h2>Report an incident</h2>
+    <p class="muted">Record every incident or occurrence, including near misses, involving patients, visitors, attendants or staff. Fill it in online below (no paper needed), or download the form to print.</p>
+    <div class="chips-row ir-rules"><span class="chip">${ic("clock", 14)} Within 24 hours</span><span class="chip">${ic("file", 14)} Facts only, not opinion</span><span class="chip">${ic("user", 14)} One form per person affected</span></div>
     <div class="btns"><a class="btn" href="assets/forms/QA-2-Incident-Report-Form.docx" download="QA-2 Incident Report Form.docx" id="ir-download">${ic("download")} Download the blank form (Word)</a></div>
     <details><summary>Instructions</summary><ol class="small">
       <li>Complete this form to record all incidents/occurrences (including near misses) of patients, visitors, attendants and staff.</li><li>Complete a separate form for every person affected.</li><li>Record fact only, NOT opinion.</li><li>Report WITHIN 24 HOURS.</li>
@@ -2341,9 +2365,10 @@ function renderIncident() {
       <button class="btn ghost" type="button" data-act="ir-clear" id="ir-clear">Clear the form</button></div>
   </form>
   <section class="panel" style="grid-column:1/-1" id="ir-list"><h2>${app.isAdmin ? "All incident reports" : "My incident reports"}</h2>
+    ${app.isAdmin && list && list.length ? `<div class="ck-tiles ir-tiles">${[["new", "new"], ["review", "under review"], ["qa", "sent to QA"], ["closed", "closed"]].map(([k, l]) => { const c = list.filter(x => x.status === k).length; return `<button class="tile ${k === "new" && c ? "wn" : ""}" data-act="ir-filter" data-f="${k}" aria-pressed="${state.irFilter === k}"><b>${c}</b><span>${l}</span></button>`; }).join("")}</div>` : ""}
     ${app.isAdmin ? `<div class="btns"><label class="check">Show <select data-bind="irFilter">${[["open", "Open (not closed)"], ["new", "New"], ["review", "Under review"], ["qa", "Sent to QA"], ["closed", "Closed"], ["all", "All"]].map(([v, l]) => `<option value="${v}" ${state.irFilter === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>${list && list.length ? `<button class="btn" data-act="ir-excel" id="ir-excel">Download all as Excel</button>` : ""}</div>` : ""}
     ${list === null ? `<div class="skel" role="status" aria-label="Loading reports"><span class="sk"></span><span class="sk sk-s"></span></div>` : !shown.length ? `<div class="empty sm" data-icon="shield"><p>${app.isAdmin ? "No reports here." : "You haven't submitted any reports. Reports you send appear here with their status."}</p></div>`
-      : `<div class="list">${shown.map(x => `<button class="item ir-item" data-act="ir-open" data-id="${esc(x.id)}"><div class="head"><b>${esc(x.ref || x.id)}</b><span class="pill ${x.status === "closed" ? "done" : x.status === "new" ? "warn" : ""}">${esc(IR_STATUS[x.status] || x.status)}</span></div>
+      : `<div class="list">${shown.map(x => `<button class="item ir-item rq irs-${esc(x.status)}" data-act="ir-open" data-id="${esc(x.id)}"><div class="head"><b>${esc(x.ref || x.id)}</b><span class="pill ${x.status === "closed" ? "done" : x.status === "new" ? "warn" : ""}">${esc(IR_STATUS[x.status] || x.status)}</span></div>
           <span class="small">${esc(irFmtDate(x.date))} ${esc(x.time || "")} · ${esc(x.involves === "Others" ? x.involvesOther || "Others" : x.involves)} · ${esc(x.personName)} · ${esc(x.location)}${(x.attachments || []).length ? " · " + ic("clip", 14) + " " + esc(irEvidenceCount(x)) : ""}</span>${app.isAdmin ? `<span class="muted small">Reported by ${esc(x.reporterName)} (${esc(x.reporterDesig || "")})</span>` : ""}</button>`).join("")}</div>`}
   </section>
   ${view ? renderIncidentView(view) : ""}
@@ -3354,6 +3379,7 @@ const actions = {
     if (ok) state.cgDraft = null;
   },
   "cs-mode"(b) { state.csMode = b.dataset.mode; render(); },
+  "ir-filter"(b) { state.irFilter = state.irFilter === b.dataset.f ? "open" : b.dataset.f; render(); },
   "opd-drop"() { state.opdUpload = null; render(); },
   async "opd-save"() {
     const u = state.opdUpload; if (!u || !u.list) return;
@@ -4177,13 +4203,15 @@ function renderConsultants() {
       <div class="cs-foot">${st.inNow ? `<span class="pill done">In clinic now</span>` : st.today ? `<span class="pill cs-today">OPD today</span>` : ""}${c.note ? `<span class="pill pending">${esc(c.note)}</span>` : ""}${c.daysText ? `<span class="muted small">${esc(c.daysText)}</span>` : ""}</div>
     </div>`; };
   const upd = state.contact && state.contact.consultantsUpdatedAt, withNo = all.filter(c => c.phone).length;
-  return `<section class="panel">
+  const nNow = all.filter(c => !c.dir && consultantState(c).inNow).length, nToday = all.filter(c => !c.dir && consultantState(c).today).length;
+  const tile = (k, v, l, cls) => `<button class="tile ${cls}" data-act="cs-mode" data-mode="${k}" aria-pressed="${state.csMode === k}" id="cs-${k}"><b>${v}</b><span>${l}</span></button>`;
+  return `<div class="ck-tiles cs-tiles" role="group" aria-label="Show">${tile("now", nNow, "in clinic now", nNow ? "good" : "")}${tile("today", nToday, "in OPD today", "")}${tile("all", all.length, "everyone", "")}</div>
+  <section class="panel">
     <div class="bar">${all.length > 12 ? `<button class="btn ghost cs-fold-all" data-act="cs-fold-all" id="cs-fold-all">${state.csAllOpen ? "Close all" : "Open all"}</button>` : ""}<div><h2>Consultants</h2><p class="muted small">${data.length} in the OPD schedule${upd ? " (updated " + esc(when(upd)) + ")" : ""}${dir.length ? ` · ${dir.length} on call / no OPD slot` : ""}${withNo ? ` · ${withNo} with a phone number` : ""}. Today is ${n.day}.</p></div></div>
-    <div class="row">
-      <div class="field"><label for="cs-q">Search</label><input type="text" id="cs-q" data-bind="csQ" value="${esc(state.csQ)}" placeholder="Name, speciality, clinic or number"></div>
+    <div class="row cs-filters">
+      <div class="field cs-search"><label for="cs-q">Search</label><input type="text" id="cs-q" data-bind="csQ" value="${esc(state.csQ)}" placeholder="Name, speciality, clinic or number"></div>
       <div class="field"><label for="cs-spec">Speciality</label><select id="cs-spec" data-bind="csSpec"><option value="">All specialities</option>${specs.map(x => `<option ${state.csSpec === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
     </div>
-    <div class="seg" role="group" aria-label="Show">${[["all", "Everyone"], ["today", "In OPD today"], ["now", "In clinic now"]].map(([k, l]) => `<button data-act="cs-mode" data-mode="${k}" aria-pressed="${state.csMode === k}" id="cs-${k}">${l}</button>`).join("")}</div>
   </section>
   ${shown.length ? Object.keys(groups).sort().map(g => { const L = groups[g], today = L.filter(c => !c.dir && consultantState(c).today).length, now = L.filter(c => !c.dir && consultantState(c).inNow).length;
     return `<details class="panel cs-group" ${foldOpen(g) ? "open" : ""}><summary data-act="cs-group" data-g="${esc(g)}"><h3>${esc(g)} <span class="muted small">(${L.length})</span></h3><span class="cs-sum">${now ? `<span class="pill done">${now} in clinic now</span>` : today ? `<span class="pill cs-today">${today} in OPD today</span>` : ""}<span class="cs-chev" aria-hidden="true"></span></span></summary><div class="cs-grid">${L.map(card).join("")}</div></details>`; }).join("") : `<div class="empty"><p>No consultants match. ${state.csMode !== "all" ? "Try “Everyone”." : ""}</p></div>`}`;
