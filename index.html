@@ -115,6 +115,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   isolation: isolate; overflow: visible; box-shadow: 0 0 0 1px rgba(140, 90, 0, .45) inset, 0 0 6px 1px rgba(170, 0, 0, .6); }
 .coord-badge::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: 0 0 14px 4px rgba(200, 0, 0, .95), 0 0 30px 8px rgba(120, 0, 0, .65); opacity: 0; animation: coord-glow 2.2s ease-in-out infinite; pointer-events: none; }
 .cb-shine { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.masthead.compact .who > .who-role:has(.coord-badge) { overflow: visible; } /* let the glow show past the badge */
+/* wide screens: the profile button moves to the screen's right edge instead of the middle of the header */
+@media (min-width: 1240px) { .masthead .who { margin-right: calc((1080px - 100vw) / 2 + 8px); } }
 .coord-badge .crown { flex: none; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .8)); animation: coord-crown 2.2s ease-in-out infinite; }
 .cb-shine::after { content: ""; position: absolute; top: -20%; left: 0; width: 45%; height: 140%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .95), transparent); transform: translateX(-160%) skewX(-20deg); animation: coord-shine 3s ease-in-out infinite; }
 @keyframes coord-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } } /* blood-red glow */
