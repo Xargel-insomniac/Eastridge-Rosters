@@ -602,6 +602,43 @@ a.btn.wa { color: #128c4b; }
 @media (prefers-reduced-motion: reduce) { .pop, #toast:not([hidden]) { animation: none; } }
 @keyframes pop-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.96); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes pop-fade { from { opacity: 0; } }
+/* HR leave policy table (pop-up and Leave tab) */
+.pop.pol-pop { width: min(760px, calc(100% - 32px)); }
+.pol-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.pol { border-collapse: collapse; width: 100%; min-width: 560px; font-size: .84rem; }
+.pol th, .pol td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.pol th { background: var(--sunk); font-weight: 700; color: var(--muted); font-size: .78rem; }
+.pol tr:last-child td { border-bottom: 0; }
+.pol td:nth-child(2) { white-space: nowrap; font-weight: 700; }
+@media (max-width: 640px) { /* phones: one card per leave type instead of a sideways-scrolling table */
+  .pol { min-width: 0; } .pol thead { display: none; }
+  .pol tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .pol tr:last-child { border-bottom: 0; } .pol td { padding: 0; border: 0; }
+  .pol td:nth-child(3) { grid-column: 1 / -1; color: var(--muted); } .pol td:nth-child(4) { grid-column: 1 / -1; }
+}
+/* nominal roll */
+.ck-tiles.roll-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 640px) { .ck-tiles.roll-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.roll-g + .roll-g { margin-top: 18px; }
+.roll-g h3 { font-size: 1.05rem; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.roll-list { display: grid; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.roll-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-wrap: wrap; }
+.roll-row + .roll-row { border-top: 1px solid var(--line); }
+.roll-row .av { width: 34px; height: 34px; margin: 0; font-size: .78rem; }
+.roll-n { width: 18px; text-align: right; }
+.roll-main { display: grid; flex: 1 1 180px; min-width: 0; }
+.chip-x { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; cursor: pointer; padding: 0 2px; }
+/* MSA rounds */
+.ck-tiles.rd-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.rd-tiles .tile { cursor: pointer; } .rd-tiles .tile small { font-size: .74rem; }
+.rd-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.rd-seg button[aria-pressed="true"].rd-present { background: var(--ok); color: #fff; }
+.rd-seg button[aria-pressed="true"].rd-late { background: var(--warn); color: #fff; }
+.rd-seg button[aria-pressed="true"].rd-absent { background: var(--bad); color: #fff; }
+@media (max-width: 640px) { .rd-row { grid-template-columns: 1fr; } }
+/* payroll */
+.pay-months { margin-bottom: 12px; flex-wrap: wrap; }
+.mini.pay td { vertical-align: top; }
 .install { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
 .install img { border-radius: 10px; flex: none; }
 .install-text { flex: 1; min-width: 0; display: grid; font-size: 0.88rem; }
@@ -1378,9 +1415,13 @@ setInterval(checkNewDay, 60e3); document.addEventListener("visibilitychange", ()
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeId = s => String(s).replace(/[^A-Za-z0-9_\-.~:@]/g, c => "+" + c.charCodeAt(0).toString(16));
-const docName = id => { const d = state.doctors[id] || (!app.sample && app.allDoctors && app.allDoctors[id]); return (d && d.name) || "Unnamed doctor"; };
+/* A doctor's name. Names load a moment after sign-in, so anything cached by name must be redrawn once they arrive (see popupKey). */
+const validDocName = n => typeof n === "string" && n.trim().length >= 3 && /[a-z]/i.test(n);
+const docName = id => { const d = state.doctors[id] || (!app.sample && app.allDoctors && app.allDoctors[id]); return d && validDocName(d.name) ? d.name.trim() : !d && !Object.keys(app.allDoctors || {}).length && !app.sample ? "Loading…" : d ? "Doctor with no name on profile" : "Account not found"; };
 const me = () => state.doctors[app.uid];
 const rosterOf = (month, id) => (state.rosters[month] || {})[id];
+/* A roster the MSA office has set (Excel upload or a coordinator's edit) is locked: the doctor changes it only through requests the coordinator approves. */
+const rosterLocked = (month, id) => !app.sample && !!((state.locks || {})[month] || {})[id];
 const canAct = () => !app.readOnly && (app.sample || app.phase === "app");
 /* A month closes when it's over (Pakistan time). After that only coordinators can change it; firestore.rules enforces the same. */
 function currentMonthKey() { const t = new Date(Date.now() + 5 * 3600e3); return monthKey(t.getUTCFullYear(), t.getUTCMonth() + 1); }
@@ -1457,7 +1498,7 @@ function onDbError(e) {
      plus the doctor's own last month, plus everyone's last month in the hours before 08:00 on the 1st (last night's team);
    - swap requests waiting for an answer (doctors: only those sent to them);
    - the full change log only once someone opens Swaps & changes. */
-let unsubPrevOwn = null, unsubPending = null, logMonth = null, rosterSnap = {}, prevOwn = null;
+let unsubMyReqs = null, unsubPrevOwn = null, unsubPending = null, logMonth = null, rosterSnap = {}, prevOwn = null;
 function rosterMonths() {
   const prev = addMonths(state.month, -1);
   if (seesAll()) return [prev, state.month];
@@ -1477,13 +1518,18 @@ function subscribeMonth() {
   if (unsubRequests && logMonth !== state.month) { unsubRequests(); unsubRequests = null; logMonth = null; state.requests = []; }
   const ms = rosterMonths(), prev = addMonths(state.month, -1);
   rosterSnap = {}; prevOwn = null;
+  if (unsubMyReqs) { unsubMyReqs(); unsubMyReqs = null; } state.myReqs = [];
+  if (!app.canEdit && app.uid) unsubMyReqs = app.db.collection("requests").where("from", "==", app.uid).where("month", "==", state.month).limit(200).onSnapshot(snap => {
+    if (app.sample) return; state.myReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); render();
+  }, () => {});
   unsubRosters = app.db.collection("rosters").where("month", "in", ms).onSnapshot({ includeMetadataChanges: true }, snap => {
     if (app.sample) return;
     noteConnection(snap.metadata.fromCache);
     const r = {};
     const aw = {};
-    snap.docs.forEach(d => { const x = d.data(); if (x && x.month && x.doctorId) { (r[x.month] ||= {})[x.doctorId] = x.shifts || {}; if (x.away && Object.keys(x.away).length) (aw[x.month] ||= {})[x.doctorId] = x.away; } });
-    state.away = aw;
+    const lk = {};
+    snap.docs.forEach(d => { const x = d.data(); if (x && x.month && x.doctorId) { (r[x.month] ||= {})[x.doctorId] = x.shifts || {}; if (x.away && Object.keys(x.away).length) (aw[x.month] ||= {})[x.doctorId] = x.away; if (x.locked) (lk[x.month] ||= {})[x.doctorId] = true; } });
+    state.away = aw; state.locks = lk;
     rosterSnap = r; applyRosters(); app.loading = false; render();
   }, onDbError);
   if (!ms.includes(prev) && app.uid) unsubPrevOwn = app.db.collection("rosters").doc(prev + "_" + safeId(app.uid)).onSnapshot(snap => {
@@ -1494,7 +1540,7 @@ function subscribeMonth() {
 function subscribePending() {
   if (unsubPending) unsubPending();
   // Coordinators see every waiting request; a doctor only sees requests sent to them or by them.
-  const got = {}, base = app.db.collection("requests").where("status", "==", "pending");
+  const got = {}, base = app.db.collection("requests").where("status", "in", ["pending", "agreed"]);
   const listen = (q, k) => q.limit(300).onSnapshot(snap => {
     if (app.sample) return;
     got[k] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1584,7 +1630,15 @@ async function recordExtended(uid, stretches, reason, approved) { // approved: t
   }
 }
 const extLabel = { pending: "Awaiting MSA approval", approved: "Approved by MSA", rejected: "Not approved by MSA" };
-const pendingList = () => app.sample ? state.requests.filter(r => r.status === "pending") : state.pending;
+const pendingList = () => app.sample ? state.requests.filter(r => r.status === "pending" || r.status === "agreed") : state.pending;
+/* Every duty change (swap, hand-over, move) needs the coordinator's approval, and a doctor can ask for at most this many a month. */
+const MAX_CHANGES = 5; // cover asked for because of approved leave doesn't count
+const CHANGE_TYPES = ["swap", "cover", "move"];
+function changesUsed(uid, month) {
+  const all = {}; [...(state.myReqs || []), ...state.requests, ...pendingList()].forEach(r => (all[r.id] = r));
+  return Object.values(all).filter(r => r.from === uid && r.month === month && CHANGE_TYPES.includes(r.type) && !r.forLeave && ["pending", "agreed", "accepted"].includes(r.status)).length;
+}
+const awaitingMsa = () => pendingList().filter(r => r.status === "agreed");
 async function dbCall(fn) {
   try { return await fn(); }
   catch (e) {
@@ -1629,12 +1683,13 @@ const store = {
   },
   async getRoster(month, id) { return (await store.getRosterDoc(month, id)).shifts; },
   // The saved roster document. `via` names the accepted request when saving a colleague's roster (the rules check it).
-  rosterData(month, id, shifts, away, via) {
+  rosterData(month, id, shifts, away, via, locked) {
     shifts = onlyMonth(shifts, month);
     // keep each remaining duty's department; drop entries for duties that were removed
     const src = away || (state.away[month] || {})[id] || {}, kept = {};
     for (const k in src) { const [d, c] = k.split("|"); if (hasDuty(shifts, d, c) && src[k] !== deptOfId(id)) kept[k] = src[k]; }
-    return { month, doctorId: id, shifts, away: kept, updatedAt: Date.now(), updatedBy: app.uid, ...(via ? { via } : {}) };
+    const lock = locked !== undefined ? locked : app.canEdit || rosterLocked(month, id); // a coordinator's save locks it; nobody else can unlock it
+    return { month, doctorId: id, shifts, away: kept, updatedAt: Date.now(), updatedBy: app.uid, locked: !!lock, ...(via ? { via } : {}) };
   },
   async saveRoster(month, id, shifts, away) {
     const data = store.rosterData(month, id, shifts, away);
@@ -1645,25 +1700,25 @@ const store = {
      in one transaction, so a dropped connection or two colleagues accepting at once can't leave a duty on two rosters.
      Returns the rosters before and after, or { error } when the duty has changed (the request is then closed as failed). */
   async acceptRequest(r) {
-    const names = { from: docName(r.from), to: docName(r.to) }, stamp = { decidedAt: Date.now(), decidedBy: app.uid };
+    const names = { from: docName(r.from), to: r.to ? docName(r.to) : "" }, stamp = { decidedAt: Date.now(), decidedBy: app.uid };
     if (app.sample) {
-      const docA = await store.getRosterDoc(r.month, r.from), docB = await store.getRosterDoc(r.month, r.to), plan = planChange(r, docA.shifts, docB.shifts, names);
+      const docA = await store.getRosterDoc(r.month, r.from), docB = r.to ? await store.getRosterDoc(r.month, r.to) : { shifts: {}, away: {} }, plan = planChange(r, docA.shifts, docB.shifts, names);
       if (plan.error) { await store.updateRequest(r.id, { status: "failed", reason: plan.error, ...stamp }); return { error: plan.error }; }
-      const aw = awayAfter(r, docA, docB);
-      await store.saveRoster(r.month, r.to, plan.B, aw.B); await store.saveRoster(r.month, r.from, plan.A, aw.A); await store.updateRequest(r.id, { status: "accepted", ...stamp });
+      const aw = awayAfter(r, docA, r.to ? docB : null);
+      if (r.type !== "move") await store.saveRoster(r.month, r.to, plan.B, aw.B); await store.saveRoster(r.month, r.from, plan.A, aw.A); await store.updateRequest(r.id, { status: "accepted", ...stamp });
       return { A: docA.shifts, B: docB.shifts, plan };
     }
     const ref = id => app.db.collection("rosters").doc(r.month + "_" + safeId(id)), refR = app.db.collection("requests").doc(r.id);
     const asDoc = s => s.exists ? { shifts: cloneShifts(s.data().shifts || {}), away: { ...(s.data().away || {}) } } : { shifts: {}, away: {} };
     return dbCall(() => app.db.runTransaction(async t => {
-      const [sA, sB, sR] = [await t.get(ref(r.from)), await t.get(ref(r.to)), await t.get(refR)];
-      if (!sR.exists || sR.data().status !== "pending") return { error: "This request has already been answered." };
-      const docA = asDoc(sA), docB = asDoc(sB), plan = planChange(r, docA.shifts, docB.shifts, names);
+      const [sA, sB, sR] = [await t.get(ref(r.from)), r.to ? await t.get(ref(r.to)) : null, await t.get(refR)];
+      if (!sR.exists || sR.data().status !== "agreed") return { error: "This request has already been answered." };
+      const docA = asDoc(sA), docB = sB ? asDoc(sB) : { shifts: {}, away: {} }, plan = planChange(r, docA.shifts, docB.shifts, names);
       if (plan.error) { t.update(refR, { status: "failed", reason: plan.error, ...stamp }); return { error: plan.error }; }
-      const aw = awayAfter(r, docA, docB);
+      const aw = awayAfter(r, docA, sB ? docB : null);
       t.update(refR, { status: "accepted", ...stamp });
-      t.set(ref(r.to), store.rosterData(r.month, r.to, plan.B, aw.B, r.id));
-      t.set(ref(r.from), store.rosterData(r.month, r.from, plan.A, aw.A, r.id));
+      if (r.type !== "move") t.set(ref(r.to), store.rosterData(r.month, r.to, plan.B, aw.B, r.id, true));
+      t.set(ref(r.from), store.rosterData(r.month, r.from, plan.A, aw.A, r.id, true));
       return { A: docA.shifts, B: docB.shifts, plan };
     }));
   },
@@ -1743,6 +1798,7 @@ function flaggedSlots(id, month) {
   }
   return set;
 }
+const popupWaiting = () => app.canEdit && !app.sample ? awaitingMsa() : pendingForMe(); // what the swap pop-up lists
 function pendingForMe() { return pendingList().filter(r => r.status === "pending" && r.to === app.uid && (r.type === "swap" || r.type === "cover")); }
 
 /* ---------- render ---------- */
@@ -1780,8 +1836,8 @@ function render() {
   const inApp = app.sample || app.phase === "app";
   if (inApp && state.tab === "changes") ensureLog();
   if (inApp && !app.sample && (state.tab === "incident" || app.isAdmin)) ensureIncidents();
-  const wp = $("#wa-prompt"); if (wp) { const html = renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
-  renderSwapPopup(inApp && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
+  const wp = $("#wa-prompt"); if (wp) { const html = renderPolicyPrompt() || renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
+  renderSwapPopup(inApp && !policyDue() && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
   const large = !inApp || state.tab === "board";
   $("#masthead").classList.toggle("compact", !large);
   { const ann = $("#announce"), home = large ? $("#hero-copy") : $("#ann-slot"); if (ann.parentNode !== home) { home.insertBefore(ann, home.firstChild); annMeasure(); } }
@@ -1797,9 +1853,10 @@ function render() {
   if (mustCompleteProfile() || needHodChoice()) $("#tabs").innerHTML = "";
   { const mp = $("#more-pop"), html = inApp ? renderMore() : ""; if (mp.dataset.html !== html) { mp.dataset.html = html; mp.innerHTML = html; } }
   if (inApp && !app.sample && app.phase === "app" && leaveTabOn()) subscribeLeaves();
+  if (inApp && state.tab === "rounds" && isRounds()) ensureRounds();
   $("#main").innerHTML = !inApp ? renderGate() : mustCompleteProfile() ? "" : needHodChoice() ? renderHodPrompt() : app.loading ? `<div class="skel" aria-label="Loading the roster" role="status"><span class="sk sk-h"></span><span class="sk"></span><span class="sk"></span><span class="sk sk-s"></span><div class="sk-grid">${"<span class=\"sk\"></span>".repeat(12)}</div></div>` :
     state.tab === "board" ? renderBoard() : state.tab === "mine" ? renderMine() : state.tab === "changes" ? renderChanges() :
-    state.tab === "consultants" ? renderConsultants() : state.tab === "incident" && !app.sample ? renderIncident() : state.tab === "leave" && leaveTabOn() ? renderLeave() : state.tab === "team" && app.isAdmin && !app.sample ? renderTeam() : app.canEdit || app.sample ? renderChecks() : renderBoard();
+    state.tab === "consultants" ? renderConsultants() : state.tab === "incident" && !app.sample ? renderIncident() : state.tab === "leave" && leaveTabOn() ? renderLeave() : state.tab === "team" && app.isAdmin && !app.sample ? renderTeam() : state.tab === "roll" && !app.sample ? renderRoll() : state.tab === "rounds" && isRounds() ? renderRounds() : state.tab === "payroll" && app.isAdmin && !app.sample ? renderPayroll() : app.canEdit || app.sample ? renderChecks() : renderBoard();
   decorate($("#main"));
   if (inApp && !app.loading && state.tab + state.month !== lastTab) { lastTab = state.tab + state.month; animateIn(); }
   updateJumpToday();
@@ -1809,6 +1866,48 @@ function render() {
 const greeting = () => { const h = new Date(Date.now() + 5 * 3600e3).getUTCHours(); return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : "Good evening"; };
 const shortName = n => { const m = String(n).trim().match(/^(dr\.?\s+)?(\S+)/i); return m ? (m[1] ? "Dr. " : "") + m[2] : n; };
 /* Account sheet: opened from the initials in the header (name, Edit profile, Sign out). */
+/* HR leave policy: shown once to every approved doctor (and coordinator) until they tap "I've read it"; saved on their profile. */
+function policyDue() {
+  if (app.sample || app.phase !== "app" || state.policyDone || mustCompleteProfile() || document.body.classList.contains("welcoming")) return false;
+  if (app.myDoc && app.myDoc.approved === true) return app.myDoc.policySeen !== POLICY_V;
+  if (app.isAdmin) { try { return localStorage.getItem("policy-seen") !== POLICY_V; } catch (_) { return false; } }
+  return false;
+}
+/* ---------- Phone notifications: each device subscribes once; the coordinator sends from Team (api/push.js) ---------- */
+const VAPID_PUBLIC = "BCIGcIeYCWVTwPN9ZqPfk7IPG9r9U7f5OyY1gICp0WlRt4zTGlTLq1d-pWix1djS1e6jdOrcOML3dTNItpZKj9M";
+const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const iosNeedsHome = () => /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone;
+async function pushSubDoc(sub) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint))); return app.uid + "_" + [...h.slice(0, 12)].map(b => b.toString(16).padStart(2, "0")).join(""); }
+async function pushState() { // remembers whether this device is subscribed, for the button label
+  if (!pushOk() || app.sample) return;
+  try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); const on = !!sub && Notification.permission === "granted"; if (on !== app.pushOn) { app.pushOn = on; render(); } } catch (_) {}
+}
+function pushButton(primary) {
+  if (app.sample || !app.uid) return "";
+  if (!pushOk()) return iosNeedsHome() ? `<p class="muted small" id="push-ios">To get phone notifications on iPhone, tap Share, then Add to Home Screen, and open the app from there.</p>` : "";
+  if (Notification.permission === "denied") return `<p class="muted small" id="push-denied">Notifications are blocked for this site. Allow them in your browser's site settings to get MSA alerts.</p>`;
+  return app.pushOn ? `<button class="btn ghost" data-act="push-off" id="push-off" ${app.busy ? "disabled" : ""}>${ic("bell", 15)} Notifications on · turn off</button>`
+    : `<button class="btn ${primary ? "primary" : ""}" data-act="push-on" id="push-on" ${app.busy ? "disabled" : ""}>${ic("bell", 15)} Turn on notifications</button>`;
+}
+function renderPushForm() {
+  const d = state.pushDraft || (state.pushDraft = { title: "", body: "" }), dis = app.busy ? "disabled" : "";
+  return `<section class="panel" id="push-form" style="grid-column:1/-1"><h2>Send a phone notification</h2>
+    <p class="muted small">Goes straight to the phones of everyone who turned notifications on (they choose under their profile, or on the leave-policy pop-up). Use it for news that can't wait for the banner.</p>
+    <div class="field"><label for="push-title">Title</label><input type="text" id="push-title" data-bind="pushDraft.title" maxlength="80" value="${esc(d.title)}" placeholder="e.g. ER needs one more doctor tonight"></div>
+    <div class="field"><label for="push-body">Message</label><textarea class="plain" id="push-body" data-bind="pushDraft.body" maxlength="300" placeholder="Up to 300 characters.">${esc(d.body)}</textarea></div>
+    <div class="btns"><button class="btn primary" data-act="push-send" id="push-send" ${dis}>${ic("bell", 15)} Send notification</button>${pushButton()}</div>
+    ${state.pushResult ? `<p class="small" id="push-result">${esc(state.pushResult)}</p>` : ""}</section>`;
+}
+function renderPolicyPrompt() {
+  if (!policyDue()) return "";
+  return `<div class="pop-back"></div><div class="pop pol-pop" role="alertdialog" aria-modal="true" aria-labelledby="pol-title">
+    <div class="pop-icon ok-icon" aria-hidden="true">${ic("roster", 24)}</div>
+    <h2 id="pol-title">HR has updated the leave policy</h2>
+    <p class="small">Leave Policy - EPC, effective now. The app checks every leave request against these rules.</p>
+    ${policyTable()}
+    <p class="small muted">Working days are Monday to Friday. Swaps, hand-overs and moves now need the MSA's approval, up to ${MAX_CHANGES} a month.</p>
+    <div class="btns"><button class="btn primary" data-act="policy-ok" id="policy-ok">I've read it</button>${app.pushOn ? "" : pushButton()}</div></div>`;
+}
 function renderAccount() {
   if (state.whoOpen && (state.profileOpen || !app.uid)) state.whoOpen = false;
   if (!state.whoOpen) return "";
@@ -1817,10 +1916,11 @@ function renderAccount() {
     <span class="acct-av">${avatar(app.uid)}</span><h2 id="acct-name">${esc(d ? d.name : app.email || "Signed in")}</h2>
     <p class="muted small">${[d && d.designation, d && d.dept, app.email].filter(Boolean).map(esc).join(" · ")}</p>
     <div class="btns">${d && app.phase === "app" ? `<button class="btn primary" data-act="profile-open" id="who-edit">Edit profile</button>` : ""}<button class="btn" data-act="signout" id="who-out">Sign out</button></div>
+    ${app.phase === "app" ? `<div class="btns">${pushButton()}</div>` : ""}
     <div class="btns"><button class="btn ghost" data-act="who-close" id="who-close">Close</button></div></div>`;
 }
 /* Coordinator's phone tab bar: OPD and Incident move under More, so the bar keeps 7 readable tabs. */
-const MORE_TABS = ["consultants", "incident"];
+const MORE_TABS = ["consultants", "incident", "roll", "rounds", "payroll"];
 function renderMore() {
   if (!state.moreOpen) return "";
   const tabs = [...document.querySelectorAll(".tab.tab-more")];
@@ -1903,19 +2003,56 @@ const FIXED_GROUPS = [
 ];
 const FIXED_BY_DEPT = Object.fromEntries(FIXED_GROUPS.map(g => [g.dept, g.key]));
 const HOD_BY = Object.fromEntries([...HOD_GROUPS, ...FIXED_GROUPS].map(g => [g.key, g]));
-const LEAVE_TYPES = { casual: "Casual", annual: "Annual", sick: "Sick", emergency: "Emergency", expak: "Ex-Pakistan" };
-/* HR policy: yearly allowances (1 Jan to 31 Dec, every calendar day counts). Emergency leave uses Casual days, Ex-Pakistan uses Annual days. */
+/* Leave Policy - EPC (HR, December 2026). Emergency is kept only so older requests still display; it can't be applied for. */
+const LEAVE_TYPES = { casual: "Casual", sick: "Sick", annual: "Annual", expak: "Ex-Pakistan", hajj: "Hajj", umrah: "Umrah / pilgrimage", lwp: "Without pay", emergency: "Emergency" };
+const APPLY_TYPES = ["casual", "sick", "annual", "expak", "hajj", "umrah", "lwp"];
+const LEAVE_POLICY = [ // [type, allowed, frequency, terms] as HR wrote them
+  ["casual", "10 days", "Per calendar year", "Fully paid; maximum 3 days at a time; allowed during probation."],
+  ["sick", "10 days", "Per calendar year", "Fully paid; 3 days at a time or as medically advised; allowed during probation."],
+  ["annual", "14 days", "Per calendar year", "Fully paid; after confirmation; apply 10 working days in advance."],
+  ["expak", "10 days", "Per calendar year", "Deducted from annual leave balance; apply 10 working days in advance."],
+  ["hajj", "40 days", "Once in entire service", "Fully paid; prior approval required."],
+  ["umrah", "20 days", "Once every 5 years", "After 1 year of service; fully paid; apply 10 working days in advance."],
+  ["lwp", "15 days", "Once every 5 years", "Unpaid; under exceptional circumstances upon exhaustion of leave balances."],
+];
+const POLICY_V = "epc-2026-12"; // bump when HR changes the policy: everyone sees the pop-up again
+/* Yearly allowances (1 Jan to 31 Dec, every calendar day counts). Ex-Pakistan uses Annual days. */
 const LEAVE_POOLS = { casual: { label: "Casual", days: 10 }, annual: { label: "Annual", days: 14 }, sick: { label: "Sick", days: 10 } };
 const POOL_OF = { casual: "casual", emergency: "casual", annual: "annual", expak: "annual", sick: "sick" };
-const TYPE_HINT = { emergency: "uses Casual days", expak: "uses Annual days" };
+const TYPE_HINT = { casual: "max 3 days at a time", sick: "3 days at a time unless medically advised", annual: "10 working days' notice", expak: "uses Annual days, 10 working days' notice", hajj: "40 days, once in service", umrah: "20 days, once every 5 years", lwp: "unpaid, 15 days, once every 5 years" };
+const UNPAID = new Set(["lwp"]);
+/* The Nth working day (Monday to Friday) after a date. */
+function addWorkingDays(date, n) { let d = date; while (n > 0) { d = isoAdd(d, 1); const w = dow(d); if (w !== 0 && w !== 6) n--; } return d; }
+/* HR rules for one request; returns what's wrong, or "". `hist` is the doctor's own leave requests (all years). */
+function policyError(uid, f, hist) {
+  const n = datesBetween(f.from, f.to).length, notice = addWorkingDays(todayKey, 10), live = hist.filter(l => l.uid === uid && (l.status === "pending" || l.status === "approved"));
+  const within5 = t => live.find(l => l.type === t && l.from > (+todayKey.slice(0, 4) - 5) + todayKey.slice(4));
+  if (f.type === "casual" && n > 3) return "Casual leave is at most 3 days at a time.";
+  if (f.type === "sick" && n > 3 && !f.medical) return "Sick leave over 3 days needs medical advice. Tick the box below and mention it in the reason.";
+  if (["annual", "expak", "umrah"].includes(f.type) && f.from < notice) return LEAVE_TYPES[f.type] + " leave must be applied for 10 working days in advance: the earliest start is " + fmtDate(notice) + ".";
+  if (f.type === "expak") { const used = yearsOf(f.from, f.to).map(y => live.filter(l => l.type === "expak").reduce((a, l) => a + daysInYear(l.from, l.to, y), 0) + daysInYear(f.from, f.to, y)); if (used.some(x => x > 10)) return "Ex-Pakistan leave is at most 10 days a year."; }
+  if (f.type === "hajj") { if (n > 40) return "Hajj leave is at most 40 days."; if (live.some(l => l.type === "hajj")) return "Hajj leave is allowed once in the entire service, and you've already had it."; }
+  if (f.type === "umrah") { if (n > 20) return "Umrah leave is at most 20 days."; const w = within5("umrah"); if (w) return "Umrah leave is allowed once every 5 years (last one " + fmtRange(w.from, w.to) + ")."; }
+  if (f.type === "lwp") {
+    if (n > 15) return "Leave without pay is at most 15 days.";
+    const w = within5("lwp"); if (w) return "Leave without pay is allowed once every 5 years (last one " + fmtRange(w.from, w.to) + ").";
+    if (yearsOf(f.from, f.to).some(y => leaveBalance(uid, y).left("casual") > 0 || leaveBalance(uid, y).left("annual") > 0)) return "Leave without pay is only for when your Casual and Annual leave are used up. Apply for those first.";
+  }
+  if (POOL_OF[f.type] && f.type !== "emergency") { const over = balanceCheck(uid, f.type, f.from, f.to).filter(x => x.over); if (over.length) return "This is " + over.map(x => x.over + " day" + (x.over === 1 ? "" : "s") + " more than your " + LEAVE_POOLS[x.pool].label + " balance" + (yearsOf(f.from, f.to).length > 1 ? " for " + x.year : "")).join(" and ") + "."; }
+  return "";
+}
+function policyTable() {
+  return `<div class="pol-wrap"><table class="pol"><thead><tr><th>Type of leave</th><th>Allowed</th><th>How often</th><th>Terms</th></tr></thead><tbody>${LEAVE_POLICY.map(([k, d, fr, t]) => `<tr><td><b>${esc(LEAVE_TYPES[k])}</b></td><td>${esc(d)}</td><td>${esc(fr)}</td><td>${esc(t)}</td></tr>`).join("")}</tbody></table></div>`;
+}
 const thisYear = () => todayKey.slice(0, 4);
 const daysInYear = (from, to, y) => { const a = from > y + "-01-01" ? from : y + "-01-01", b = to < y + "-12-31" ? to : y + "-12-31"; return a <= b ? datesBetween(a, b).length : 0; };
 const yearsOf = (from, to) => { const out = []; for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) out.push(String(y)); return out; };
 /* Days used (approved, from the on-leave list everyone can read) and waiting (pending requests this person can see) per allowance. */
 function leaveBalance(uid, year, exceptId) {
   const used = { casual: 0, annual: 0, sick: 0 }, pending = { casual: 0, annual: 0, sick: 0 };
-  for (const o of state.onleave) if (o.uid === uid && o.id !== exceptId) used[POOL_OF[o.type || (state.leaves[o.id] || {}).type] || "casual"] += daysInYear(o.from, o.to, year);
-  for (const l of Object.values(state.leaves)) if (l.uid === uid && l.status === "pending" && l.id !== exceptId) pending[POOL_OF[l.type] || "casual"] += daysInYear(l.from, l.to, year);
+  const poolOf = t => t === undefined ? "casual" : POOL_OF[t]; // Hajj, Umrah and without-pay leave don't use a yearly allowance
+  for (const o of state.onleave) if (o.uid === uid && o.id !== exceptId) { const k = poolOf(o.type || (state.leaves[o.id] || {}).type); if (k) used[k] += daysInYear(o.from, o.to, year); }
+  for (const l of Object.values(state.leaves)) if (l.uid === uid && l.status === "pending" && l.id !== exceptId) { const k = poolOf(l.type); if (k) pending[k] += daysInYear(l.from, l.to, year); }
   let lwp = 0;
   for (const a of Object.values(state.absences || {})) if (a.uid === uid && a.status === "closed" && a.outcome && String(a.date).slice(0, 4) === year) {
     if (a.outcome.leave === "casual") used.casual += +a.outcome.days || 1; else if (a.outcome.leave === "lwp") lwp += +a.outcome.days || 1; }
@@ -1997,7 +2134,7 @@ function subscribeLeaves() {
     unsubLeaves.push(col.where("uid", "==", app.uid).limit(100).onSnapshot(put, () => {}));
     if (myHodGroups().length) unsubLeaves.push(col.where("hodUid", "==", app.uid).limit(300).onSnapshot(put, () => {}));
   }
-  const prev = addMonths(currentMonthKey(), -1) + "-01", jan = thisYear() + "-01-01", from = prev < jan ? prev : jan; // balances need the whole year
+  const prev = addMonths(currentMonthKey(), -2) + "-01", jan = thisYear() + "-01-01", from = prev < jan ? prev : jan; // balances need the whole year, payroll two months back
   unsubOnleave = app.db.collection("onleave").where("to", ">=", from).limit(2000).onSnapshot(snap => { state.onleave = snap.docs.map(x => ({ id: x.id, ...x.data() })); render(); }, () => {});
 }
 function stopLeaves() { leavesKey = ""; unsubAbs.forEach(u => u()); unsubAbs = []; state.absences = {}; unsubLeaves.forEach(u => u()); unsubLeaves = []; if (unsubOnleave) unsubOnleave(); unsubOnleave = null; state.leaves = {}; state.onleave = []; state.lvRosters = {}; }
@@ -2156,7 +2293,8 @@ function renderLeave() {
   return `<div class="grid2">
   ${renderAbsences()}
   ${canApplyLeave() ? `<section class="panel" style="grid-column:1/-1" id="lv-mybal"><h2>My leave balance · ${thisYear()}</h2>${renderBalanceTiles(app.uid, thisYear())}
-    <p class="muted small">Emergency leave uses Casual days and Ex-Pakistan uses Annual days. Every calendar day of leave counts. Allowances reset on 1 January.</p></section>` : ""}
+    <p class="muted small">Ex-Pakistan uses Annual days. Every calendar day of leave counts. Allowances reset on 1 January.</p>
+    <details id="lv-policy"><summary>Leave policy (HR)</summary>${policyTable()}</details></section>` : ""}
   ${groups.length || app.isAdmin ? `<section class="panel" style="grid-column:1/-1" id="lv-review"><h2>${app.isAdmin ? "Leave requests (all departments)" : "Leave requests for " + groups.map(g => HOD_BY[g].label).join(", ")}</h2>
     <div class="btns"><label class="check">Show <select data-bind="lvFilter">${[["pending", "Waiting for a decision"], ["approved", "Approved"], ["rejected", "Not approved"], ["all", "All"]].map(([v, t]) => `<option value="${v}" ${state.lvFilter === v ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
     ${shown.length ? `<div class="lv-list">${shown.map(l => leaveCard(l, app.isAdmin && !(groups.includes(l.group) && l.hodUid === app.uid) ? "admin" : "hod")).join("")}</div>` : `<div class="empty sm" data-icon="roster"><p>${state.lvFilter === "pending" ? "No leave requests waiting for you." : "Nothing here."}</p></div>`}
@@ -2164,11 +2302,13 @@ function renderLeave() {
   ${canApplyLeave() && !state.lvFormOpen ? `<button class="btn primary lv-open" data-act="lv-form-open" id="lv-open" style="grid-column:1/-1">Apply for leave</button>` : ""}
   ${canApplyLeave() ? (!state.lvFormOpen ? "" : `<form class="panel" id="lv-form" novalidate style="grid-column:1/-1"><h2>Apply for leave</h2>
     <p class="muted small">Goes to ${iAmMyHod ? (fixedG ? `<b>the MSA office</b> (the coordinator is HOD of ${esc(HOD_BY[fixedG].label)})` : "<b>the MSA office</b> (HODs' leave is approved by the coordinator)") : `<b>${esc(hod.name)}</b> (${esc(hod.label)})`}${!iAmMyHod && !hodUidOf(hod.key) ? `. <span class="note">${esc(hod.name)} hasn't been linked to an account yet, so the MSA office will see it first.</span>` : ""}. Your reason is confidential: only you, your HOD and the MSA office can read it.</p>
-    <div class="field"><span class="lab">Type of leave</span><div class="ir-radios">${Object.entries(LEAVE_TYPES).map(([k, t]) => `<label class="check"><input type="radio" name="lv-type" data-bind="lv.type" value="${k}" ${f.type === k ? "checked" : ""}> ${t}${TYPE_HINT[k] ? ` <span class="muted small">(${TYPE_HINT[k]})</span>` : ""}</label>`).join("")}</div></div>
+    <div class="field"><span class="lab">Type of leave</span><div class="ir-radios">${APPLY_TYPES.map(k => [k, LEAVE_TYPES[k]]).map(([k, t]) => `<label class="check"><input type="radio" name="lv-type" data-bind="lv.type" value="${k}" ${f.type === k ? "checked" : ""}> ${t}${TYPE_HINT[k] ? ` <span class="muted small">(${TYPE_HINT[k]})</span>` : ""}</label>`).join("")}</div></div>
     <div class="ir-grid"><div class="field"><label for="lv-from">From</label><input type="date" id="lv-from" data-bind="lv.from" value="${esc(f.from)}"></div><div class="field"><label for="lv-to">To (last day of leave)</label><input type="date" id="lv-to" data-bind="lv.to" value="${esc(f.to)}" min="${esc(f.from)}"></div></div>
     <div class="field"><label for="lv-reason">Reason</label><textarea class="plain" id="lv-reason" data-bind="lv.reason" rows="3" maxlength="1000" placeholder="Kept confidential">${esc(f.reason)}</textarea></div>
     ${preview ? (preview.loading ? `<p class="muted small">Checking your duties…</p>` : preview.rows.length ? `<div class="note">You have <b>${preview.rows.length}</b> dut${preview.rows.length === 1 ? "y" : "ies"} in this period. ${preview.rows.filter(r => !r.ok).length ? `<b>${preview.rows.filter(r => !r.ok).length}</b> ${preview.rows.filter(r => !r.ok).length === 1 ? "has" : "have"} no other <b>${esc(groupName(preview.grp))}</b> doctor on that shift, so after you apply, ask ${esc(groupName(preview.grp))} colleagues to cover them below.${f.type === "emergency" ? " (Emergency leave can be approved before cover is arranged.)" : ""}` : "Each one still has another " + esc(groupName(preview.grp)) + " doctor on that shift."}</div>` : `<p class="muted small">You have no duties in this period.</p>`) : ""}
-    ${chk.length ? `<div class="note${chk.some(x => x.over) ? " bad" : " ok"}" id="lv-balnote">This uses ${balLine(chk, "")}.${chk.some(x => x.over) ? " You can still apply; your HOD will see that it's over your balance." : ""}</div>` : ""}
+    ${f.type === "sick" && f.from && f.to && datesBetween(f.from, f.to).length > 3 ? `<label class="check"><input type="checkbox" data-bind="lv.medical" id="lv-medical" ${f.medical ? "checked" : ""}> A doctor has advised this sick leave (mention it in the reason)</label>` : ""}
+    ${f.type === "annual" ? `<p class="muted small">Annual leave is only for confirmed staff (not during probation).</p>` : f.type === "umrah" ? `<p class="muted small">Umrah leave needs at least 1 year of service.</p>` : f.type === "hajj" ? `<p class="muted small">Hajj leave needs prior approval.</p>` : f.type === "lwp" ? `<p class="muted small">Leave without pay is unpaid and will be deducted from your salary.</p>` : ""}
+    ${(() => { const e = f.from && f.to && f.from <= f.to ? policyError(app.uid, f, leaveList()) : ""; return e ? `<div class="note bad" id="lv-polnote">${esc(e)}</div>` : chk.length ? `<div class="note ok" id="lv-balnote">This uses ${balLine(chk, "")}.</div>` : ""; })()}
     <div class="btns"><button class="btn primary" type="button" data-act="lv-submit" id="lv-submit" ${app.busy ? "disabled" : ""}>Apply for leave</button><button class="btn ghost" type="button" data-act="lv-form-close" id="lv-close">Cancel</button></div>
   </form>`) : !app.isAdmin && !groups.length ? `<section class="panel"><h2>Leave</h2><p class="muted">${LEAVE_OUT.includes((app.myDoc || {}).dept) ? "Leave management for your department is coming soon." : "You're not on the duty roster, so there's nothing to apply for here."}</p></section>` : ""}
   ${team.length && (app.isAdmin || groups.length) ? renderBalanceTable(team, thisYear(), app.isAdmin ? "Leave balances" : "Your team's leave balances") : ""}
@@ -2212,6 +2352,7 @@ function leaveCard(l, role) {
 const lvText = l => LEAVE_TYPES[l.type] + " leave, " + fmtRange(l.from, l.to) + " (" + leaveDays(l) + " day" + (leaveDays(l) === 1 ? "" : "s") + ")";
 /* ---------- icons: one line-icon set used across the app (stroke follows the text colour) ---------- */
 const ICON_PATHS = {
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0"/>',
   roster: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h13a4 4 0 0 1 4 4M17 20l4-4-4-4M21 16H8a4 4 0 0 1-4-4"/>',
@@ -2241,6 +2382,9 @@ const ICON_PATHS = {
   layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>',
+  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 10h18M16 15h2M7 6l8-3 1.5 3"/>',
 };
 const HEAD_ICONS = [["On duty now", "clock"], ["Waiting for your answer", "inbox"], ["Sent and waiting", "clock"], ["Ask for a change", "swap"], ["Change log", "file"],
   ["Extended duties", "clock"], ["Uncovered shifts", "alert"], ["Rosters not uploaded", "upload"], ["Your roster", "roster"], ["Upload from a file", "upload"], ["Upload a department rota", "upload"],
@@ -2583,6 +2727,110 @@ function renderRegistered() {
     <div class="btns"><button class="btn primary" data-act="reg-xlsx" id="reg-xlsx" ${app.busy || !list.length ? "disabled" : ""}>${ic("download", 16)} Download staff list (Excel)</button>
       <button class="btn" data-act="reg-copy" id="reg-copy" ${!withEmail.length ? "disabled" : ""}>Copy all emails</button></div></section>`;
 }
+/* ---------- nominal roll: every approved doctor, department by department ---------- */
+const ROLL_GROUPS = [["Medicine", "IPD-2 (Medicine) / Dialysis"], ["Surgery", "OT / IPD-4 (Surgery)"], ["Paediatrics", "IPD-1 / NICU (Paediatrics)"], ["ER", "ER"], ["Gynaecology", "IPD-1 / Gynae"], ["ICU", "ICU / HDU"], ["Anaesthesia", "Anaesthesia"], ["Radiology", "Radiology"], ["MSA", "MSA"]];
+function rollGroups() {
+  const all = Object.values(app.allDoctors || {}).filter(d => d.approved === true && validDocName(d.name));
+  const rank = d => { const i = DESIGNATIONS.indexOf(d.designation); return i < 0 ? -1 : i; }; // senior first
+  const sort = L => L.sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name));
+  const known = new Set(ROLL_GROUPS.map(g => g[1]));
+  const out = ROLL_GROUPS.map(([label, dept]) => ({ label, dept, list: sort(all.filter(d => d.dept === dept)) }));
+  const other = sort(all.filter(d => !known.has(d.dept))); if (other.length) out.push({ label: "Other", dept: "", list: other });
+  return out;
+}
+function renderRoll() {
+  const groups = rollGroups(), q = normName(state.rollQ || ""), total = groups.reduce((n, g) => n + g.list.length, 0);
+  const shown = groups.map(g => ({ ...g, list: q ? g.list.filter(d => normName(d.name).includes(q)) : g.list })).filter(g => g.list.length || !q);
+  const sel = state.rollG || "";
+  return `<div class="ck-tiles roll-tiles">${groups.slice(0, 6).map(g => `<button class="tile" data-act="roll-g" data-g="${esc(g.label)}" aria-pressed="${sel === g.label}"><b>${g.list.length}</b><span>${esc(g.label)}</span></button>`).join("")}</div>
+    <section class="panel"><div class="bar"><h2>Nominal roll · ${total} doctors</h2>${app.isAdmin ? `<button class="btn" data-act="roll-xlsx" id="roll-xlsx" ${app.busy ? "disabled" : ""}>${ic("download", 16)} Download (Excel)</button>` : ""}</div>
+    <div class="field"><label for="roll-q">Find a doctor</label><input type="search" id="roll-q" data-bind="rollQ" value="${esc(state.rollQ || "")}" placeholder="Type a name"></div>
+    ${shown.filter(g => !sel || g.label === sel).map(g => `<div class="roll-g" id="roll-${esc(g.label.toLowerCase())}"><h3>${esc(g.label)} <span class="muted small">${g.dept && g.dept !== g.label ? esc(g.dept) + " · " : ""}${g.list.length}</span></h3>
+      ${g.list.length ? `<div class="roll-list">${g.list.map((d, i) => `<div class="roll-row"><span class="roll-n muted small">${i + 1}</span>${avatar(d.uid)}<span class="roll-main"><b>${esc(d.name)}</b><span class="muted small">${esc(d.designation || "—")}${HOD_GROUPS.some(x => hodUidOf(x.key) === d.uid) ? " · HOD" : ""}${d.offRoster ? " · not on duty roster" : ""}</span></span>
+        ${waNumber(d.phone) ? `<a class="chip-btn" href="tel:${esc(d.phone.replace(/[^\d+]/g, ""))}" aria-label="Call ${esc(d.name)}">${ic("phone", 14)} ${esc(d.phone)}</a>` : `<span class="muted small">no number</span>`}
+        ${app.isAdmin ? `<span class="pill ${d.policySeen === POLICY_V ? "done" : "pending"}" title="Leave policy">${d.policySeen === POLICY_V ? "Read leave policy" : "Hasn't read policy"}</span>` : ""}</div>`).join("")}</div>` : `<p class="muted small">Nobody registered in this department yet.</p>`}</div>`).join("")}
+    </section>`;
+}
+/* ---------- MSA rounds: the people the coordinator picks check who is at each station ---------- */
+const roundsStaff = () => (state.contact && Array.isArray(state.contact.rounds)) ? state.contact.rounds : [];
+const isRounds = () => !app.sample && (app.isAdmin || roundsStaff().includes(app.uid));
+let unsubRounds = null, roundsKey = "";
+function ensureRounds() {
+  const f = state.rd || (state.rd = { ...shiftNow().cur, station: "", marks: {} }), key = f.date;
+  if (!app.db || roundsKey === key) return;
+  if (unsubRounds) unsubRounds(); roundsKey = key;
+  unsubRounds = app.db.collection("rounds").where("date", "==", f.date).limit(200).onSnapshot(snap => { state.rounds = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+}
+const RD_MARK = { present: "Present", late: "Late", absent: "Absent" };
+function renderRounds() {
+  const f = state.rd || (state.rd = { ...shiftNow().cur, station: "", marks: {} });
+  const slot = { date: f.date, shift: f.shift }, depts = DEPARTMENTS.filter(d => !["MSA", "Radiology", "Anaesthesia"].includes(d));
+  const done = (state.rounds || []).filter(r => r.shift === f.shift);
+  const tile = d => { const ids = onDutyIds(slot, d) || [], r = done.find(x => x.station === d), ab = r ? Object.values(r.marks || {}).filter(v => v !== "present").length : 0;
+    return `<button class="tile ${r ? (ab ? "bad" : "good") : ids.length ? "" : "wn"}" data-act="rd-station" data-d="${esc(d)}" aria-pressed="${f.station === d}"><b>${ids.length}</b><span>${esc(d)}</span><small class="muted">${r ? (ab ? ab + " not present · " : "All present · ") + esc(r.byName || "") + " " + when(r.at).split(", ")[1] : ids.length ? "Not checked yet" : "Nobody rostered"}</small></button>`; };
+  let body = "";
+  if (f.station) {
+    const ids = onDutyIds(slot, f.station);
+    const prev = done.find(x => x.station === f.station);
+    body = ids === null ? `<p class="muted">Loading the roster…</p>` : !ids.length ? `<div class="empty sm"><p>Nobody is rostered in ${esc(f.station)} on ${esc(fmtDuty(slot))}.</p></div>`
+      : `<div class="list">${ids.map(id => { const m = f.marks[id] || (prev && prev.marks && prev.marks[id]) || "";
+        return `<div class="item rd-row"><span class="rv-who">${avatar(id)}<b>${esc(docName(id))}</b><span class="muted small">${esc(desigOf(id) || "")}</span></span>
+          <div class="seg rd-seg" role="group" aria-label="${esc(docName(id))}">${Object.entries(RD_MARK).map(([k, t]) => `<button data-act="rd-mark" data-id="${esc(id)}" data-m="${k}" aria-pressed="${m === k}" class="rd-${k}" id="rd-${k}-${esc(id)}">${t}</button>`).join("")}</div></div>`; }).join("")}</div>
+        <div class="field"><label for="rd-note">Note (optional)</label><input type="text" id="rd-note" data-bind="rd.note" value="${esc(f.note || "")}" maxlength="200" placeholder="e.g. covering in ER, back in 10 minutes"></div>
+        <div class="btns"><button class="btn primary" data-act="rd-save" id="rd-save" ${app.busy || ids.some(id => !(f.marks[id] || (prev && prev.marks && prev.marks[id]))) ? "disabled" : ""}>Save attendance for ${esc(f.station)}</button></div>
+        <p class="muted small">Anyone marked late or absent is reported to the coordinator, who decides any leave or pay deduction. ${prev ? "Last saved by " + esc(prev.byName || "") + " at " + esc(when(prev.at)) + "." : ""}</p>`;
+  }
+  return `<section class="panel"><h2>MSA rounds</h2>
+    <div class="row"><div class="field"><label for="rd-date">Date</label><input type="date" id="rd-date" data-bind="rd.date" value="${esc(f.date)}" max="${todayKey}"></div>
+    <div class="field"><label for="rd-shift">Shift</label><select id="rd-shift" data-bind="rd.shift">${SHIFTS.map(x => `<option value="${x.code}" ${f.shift === x.code ? "selected" : ""}>${x.name} (${x.time})</option>`).join("")}</select></div></div>
+    <p class="muted small">Tap a station to see who should be there on ${esc(fmtDuty(slot))}, then mark each doctor.</p>
+    <div class="ck-tiles rd-tiles">${depts.map(tile).join("")}</div></section>
+    ${f.station ? `<section class="panel" id="rd-panel"><h2>${esc(f.station)} · ${esc(fmtDuty(slot))}</h2>${body}</section>` : ""}`;
+}
+/* ---------- PayRoll (coordinator only): leave and absences that affect pay, two months back to one month ahead ---------- */
+const payMonths = () => [-2, -1, 0, 1].map(d => addMonths(currentMonthKey(), d));
+const clipDays = (from, to, m) => { const a = from > m + "-01" ? from : m + "-01", b = to < m + "-" + pad(daysIn(m)) ? to : m + "-" + pad(daysIn(m)); return a <= b ? datesBetween(a, b).length : 0; };
+function payrollRows(m) {
+  const rows = {}, row = (uid, l) => rows[uid] ||= { uid, name: (l && l.name) || docName(uid), dept: (l && l.dept) || deptOfId(uid), leave: {}, pending: 0, lwp: 0, abs: { absent: 0, late: 0, early: 0, nohandover: 0 }, dedCasual: 0, dedLwp: 0, open: 0, items: [] };
+  const approved = new Map(state.onleave.map(o => [o.id, o]));
+  for (const l of Object.values(state.leaves)) if (l.status === "approved" && !approved.has(l.id)) approved.set(l.id, l);
+  for (const o of approved.values()) { const n = clipDays(o.from, o.to, m); if (!n) continue; const t = o.type || (state.leaves[o.id] || {}).type || "casual", r = row(o.uid, state.leaves[o.id] || o);
+    r.leave[t] = (r.leave[t] || 0) + n; if (UNPAID.has(t)) r.lwp += n; r.items.push(LEAVE_TYPES[t] + " leave " + fmtRange(o.from, o.to)); }
+  for (const l of Object.values(state.leaves)) if (l.status === "pending") { const n = clipDays(l.from, l.to, m); if (n) { const r = row(l.uid, l); r.pending += n; r.items.push(LEAVE_TYPES[l.type] + " leave " + fmtRange(l.from, l.to) + " (waiting for approval)"); } }
+  for (const a of Object.values(state.absences || {})) if (String(a.date).startsWith(m) && a.status !== "withdrawn") { const r = row(a.uid, a); r.abs[a.type] = (r.abs[a.type] || 0) + 1;
+    if (a.status === "open") r.open++; else if (a.outcome) { if (a.outcome.leave === "casual") r.dedCasual += +a.outcome.days || 0; if (a.outcome.leave === "lwp") r.dedLwp += +a.outcome.days || 0; }
+    r.items.push(ABS_TYPES[a.type] + ", " + fmtDuty(a) + (a.status === "open" ? " (not decided yet)" : a.outcome ? " → " + ABS_LEAVE[a.outcome.leave] + (a.outcome.leave !== "none" ? " " + a.outcome.days + " day" : "") : "")); }
+  return Object.values(rows).sort((a, b) => (a.dept || "").localeCompare(b.dept || "") || a.name.localeCompare(b.name));
+}
+function renderPayroll() {
+  const ms = payMonths(), m = ms.includes(state.payM) ? state.payM : ms[2], rows = payrollRows(m);
+  const unpaid = rows.reduce((n, r) => n + r.lwp + r.dedLwp, 0), open = rows.reduce((n, r) => n + r.open, 0), pend = rows.filter(r => r.pending).length;
+  const paid = r => Object.entries(r.leave).filter(([t]) => !UNPAID.has(t)).map(([t, n]) => `${esc(LEAVE_TYPES[t])} ${n}`).join(", ");
+  return `<div class="seg pay-months" role="group" aria-label="Month">${ms.map(k => `<button data-act="pay-m" data-m="${k}" aria-pressed="${k === m}">${esc(monthLabel(k))}</button>`).join("")}</div>
+    <div class="ck-tiles"><div class="tile"><b>${rows.length}</b><span>doctors with leave or reports</span></div><div class="tile ${unpaid ? "bad" : "good"}"><b>${unpaid}</b><span>days without pay</span></div>
+      <div class="tile ${open ? "wn" : "good"}"><b>${open}</b><span>absence reports not decided</span></div><div class="tile ${pend ? "wn" : ""}"><b>${pend}</b><span>with leave waiting for approval</span></div></div>
+    <section class="panel"><div class="bar"><h2>PayRoll · ${esc(monthLabel(m))}</h2><button class="btn" data-act="pay-xlsx" data-m="${m}" id="pay-xlsx" ${app.busy || !rows.length ? "disabled" : ""}>${ic("download", 16)} Download for HR (Excel)</button></div>
+    <p class="muted small">Approved and waiting leave, and every absence report, for ${esc(monthLabel(m))}. Decide open absence reports under Leave so the deduction is final before you send this to HR.</p>
+    ${rows.length ? `<div class="boardwrap"><table class="mini pay"><thead><tr><th>Doctor</th><th>Paid leave (days)</th><th>Without pay (days)</th><th>Absent / late / early</th><th>Deducted from casual</th><th>Waiting / open</th></tr></thead><tbody>${rows.map(r => `<tr>
+      <td><b>${esc(r.name)}</b><br><span class="muted small">${esc(r.dept)}</span></td><td>${paid(r) || "—"}</td><td class="${r.lwp + r.dedLwp ? "bad-t" : ""}"><b>${r.lwp + r.dedLwp || "—"}</b>${r.dedLwp ? `<br><span class="small">${r.dedLwp} from absences</span>` : ""}</td>
+      <td>${r.abs.absent || r.abs.late || r.abs.early || r.abs.nohandover ? `${r.abs.absent} / ${r.abs.late} / ${r.abs.early + r.abs.nohandover}` : "—"}</td><td>${r.dedCasual || "—"}</td>
+      <td>${r.pending ? `<span class="pill pending">${r.pending} day${r.pending === 1 ? "" : "s"} leave waiting</span> ` : ""}${r.open ? `<span class="pill warn">${r.open} report${r.open === 1 ? "" : "s"} open</span>` : ""}${!r.pending && !r.open ? "—" : ""}</td></tr>`).join("")}</tbody></table></div>
+      <details><summary>Details for each doctor</summary><ul class="plain small">${rows.map(r => `<li><b>${esc(r.name)}</b>: ${r.items.map(esc).join("; ")}</li>`).join("")}</ul></details>` : `<div class="empty sm"><p>No leave or absence reports in ${esc(monthLabel(m))}.</p></div>`}</section>`;
+}
+async function payrollXlsx(m) {
+  const XLSX = await loadXLSX(), rows = payrollRows(m);
+  const head = ["Doctor", "Department", "Designation", ...APPLY_TYPES.filter(t => !UNPAID.has(t)).map(t => LEAVE_TYPES[t] + " leave (days)"), "Leave without pay (days)", "Absent (reports)", "Late (reports)", "Left early / no handover", "Deducted from casual (days)", "Deducted without pay (days)", "Total days without pay", "Leave waiting for approval (days)", "Open absence reports", "Details"];
+  const data = rows.map(r => [r.name, r.dept, desigOf(r.uid) || "", ...APPLY_TYPES.filter(t => !UNPAID.has(t)).map(t => r.leave[t] || 0), r.lwp, r.abs.absent, r.abs.late, r.abs.early + r.abs.nohandover, r.dedCasual, r.dedLwp, r.lwp + r.dedLwp, r.pending, r.open, r.items.join("; ")]);
+  const ws = XLSX.utils.aoa_to_sheet([["Eastridge Primecare · doctors' payroll adjustments · " + monthLabel(m)], [], head, ...data]); ws["!cols"] = head.map((h, i) => ({ wch: i === head.length - 1 ? 80 : i < 3 ? 26 : 14 }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, monthLabel(m)); XLSX.writeFile(wb, "Eastridge-Payroll-" + m + ".xlsx");
+}
+function renderRoundsStaff() {
+  const on = roundsStaff(), all = Object.values(app.allDoctors || {}).filter(d => d.approved === true && validDocName(d.name)).sort((a, b) => (b.dept === "MSA") - (a.dept === "MSA") || a.name.localeCompare(b.name));
+  return `<section class="panel" id="rounds-staff"><h2>MSA rounds staff</h2><p class="muted small">These people get the MSA rounds tab to mark who is present at each station. Anyone they mark late or absent is reported to you.</p>
+    ${on.length ? `<div class="chips-row">${on.map(id => `<span class="chip">${esc(docName(id))} <button class="chip-x" data-act="rounds-del" data-id="${esc(id)}" aria-label="Remove ${esc(docName(id))}" ${app.busy ? "disabled" : ""}>×</button></span>`).join("")}</div>` : `<p class="small">Nobody yet. You (the coordinator) can always do rounds.</p>`}
+    <div class="row"><div class="field"><label for="rounds-pick">Add a person</label><select id="rounds-pick" data-bind="roundsPick"><option value="">Choose</option>${all.filter(d => !on.includes(d.uid)).map(d => `<option value="${esc(d.uid)}" ${state.roundsPick === d.uid ? "selected" : ""}>${esc(d.name)} · ${esc(d.dept || "")}</option>`).join("")}</select></div></div>
+    <div class="btns"><button class="btn" data-act="rounds-add" id="rounds-add" ${app.busy || !state.roundsPick ? "disabled" : ""}>Give rounds access</button></div></section>`;
+}
 function renderTeam() {
   const pend = pendingDoctors(), ok = sortedDoctors(), dis = app.busy ? "disabled" : "";
   const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b><span class="muted small">${d.designation ? esc(d.designation) + " · " : ""}${esc(d.dept || "No department")}</span>${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}${esc(d.phone || "")}</span>` : ""}</div><div class="btns">${btns}</div></div>`;
@@ -2601,10 +2849,12 @@ function renderTeam() {
     <section class="panel" id="team-off"><h2>Staff not on the duty roster (${offRosterStaff().length})</h2>${offRosterStaff().length ? `<div class="list">${offRosterStaff().map(d => row(d, `${d.uid === app.uid ? `<span class="muted small">This is you.</span>` : ""}<button class="btn" data-act="roster-on" data-id="${esc(d.uid)}" id="on-${esc(d.uid)}" ${dis}>Put on duty roster</button>${d.uid !== app.uid ? (state.confirmRevoke === d.uid ? `<button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv2-${esc(d.uid)}" ${dis}>Yes, remove access</button><button class="btn" data-act="revoke-cancel" id="rvc2-${esc(d.uid)}">Keep</button>` : `<button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva2-${esc(d.uid)}">Remove access</button>`) : ""}`)).join("")}</div>` : `<p class="muted">No one. Use this for MSA or admin staff who need to see the roster but don't do duties.</p>`}
       <p class="muted small">They can see the roster, but they don't appear on it, in the checks, or in swap lists.</p></section>
     <h2 class="team-sep">Lists and settings</h2>
+    ${renderRoundsStaff()}
     ${renderRegistered()}
     ${renderHodAssign()}
     ${renderStaff()}
     ${renderAnnForm()}
+    ${renderPushForm()}
     ${renderMsaForm()}
     ${renderOpdForm()}
     ${renderConsultantPhones()}
@@ -2639,13 +2889,16 @@ function renderProfileForm() {
 function renderTabs() {
   const a = app.loading ? null : audit(state.month);
   const issues = a ? a.stretches.length + a.gaps.length : 0;
-  const pend = pendingForMe().length, badge = (n, soft) => n ? `<span class="count${soft ? " soft" : ""}">${n > 99 ? "99+" : n}</span>` : "";
+  const pend = pendingForMe().length + (app.canEdit && !app.sample ? awaitingMsa().length : 0), badge = (n, soft) => n ? `<span class="count${soft ? " soft" : ""}">${n > 99 ? "99+" : n}</span>` : "";
   const t = [["board", "Hospital roster", "Roster", "roster", ""], ["mine", me() || !app.canEdit ? "My roster" : "Edit rosters", me() || !app.canEdit ? "Mine" : "Edit", "user", unsavedCount() ? `<span class="count soft" title="Unsaved changes">•</span>` : ""],
     ["changes", "Swaps & changes", "Swaps", "swap", badge(pend)], ["consultants", "Consultants", "OPD", "steth", ""]];
   if (leaveTabOn()) { const waiting = leaveList().filter(l => l.status === "pending" && l.uid !== app.uid && ((myHodGroups().includes(l.group) && l.hodUid === app.uid) || (app.isAdmin && (l.type === "emergency" || !l.hodUid)))).length; t.push(["leave", "Leave", "Leave", "leave", badge(waiting)]); }
   if (!app.sample) { const nNew = app.isAdmin && state.incidents ? state.incidents.filter(x => x.status === "new").length : 0; t.push(["incident", "Incident report", "Incident", "alert", badge(nNew)]); }
   if (app.canEdit || app.sample) t.push(["checks", "Checks", "Checks", "checks", badge(issues)]);
   if (app.isAdmin && !app.sample) t.push(["team", "Team", "Team", "team", badge(pendingDoctors().length)]);
+  if (!app.sample) t.push(["roll", "Nominal roll", "Roll", "list", ""]);
+  if (isRounds()) t.push(["rounds", "MSA rounds", "Rounds", "clipboard", ""]);
+  if (app.isAdmin && !app.sample) t.push(["payroll", "PayRoll", "Payroll", "wallet", ""]);
   const more = t.length > 7 ? MORE_TABS : [], moreExtra = t.filter(x => more.includes(x[0])).map(x => x[4]).join("");
   return t.map(([k, l, short, icon, extra]) => `<button class="tab${more.includes(k) ? " tab-more" : ""}" role="tab" id="tab-${k}" aria-selected="${state.tab === k}" aria-label="${esc(l)}" data-act="tab" data-tab="${k}"><span class="tab-ic">${ic(icon, 20)}${extra}</span><span class="tl">${esc(l)}</span><span class="ts" aria-hidden="true">${esc(short)}</span></button>`).join("")
     + (more.length ? `<button class="tab tab-morebtn" id="tab-morebtn" aria-selected="${more.includes(state.tab)}" aria-label="More" data-act="more-open" aria-haspopup="dialog"><span class="tab-ic"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>${moreExtra}</span><span class="tl">More</span><span class="ts" aria-hidden="true">More</span></button>` : "");
@@ -2801,7 +3054,8 @@ function renderMine() {
   const comb = { ...(rosterOf(addMonths(month, -1), id) || {}), ...work };
   const stretches = longStretches(comb, month);
   const flagDays = new Set(); stretches.forEach(st => { flagDays.add(st.from.date); flagDays.add(st.to.date); });
-  const locked = lockedForMe(month);
+  const msaLock = !app.canEdit && id === app.uid && rosterLocked(month, id);
+  const locked = lockedForMe(month) || msaLock;
   const disabled = !canAct() || locked ? "disabled" : "";
   const who = id === app.uid ? "Your" : esc(docName(id)) + "'s";
   let html = `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))">
@@ -2811,7 +3065,7 @@ function renderMine() {
       <p class="chips-row"><span class="chip"><b>${dutyList(work).length}</b> duties</span><span class="chip"><b>${hoursOf(work)}</b> hours</span><span class="chip"><b>${dutyList(work).filter(x => x.shift === "N").length}</b> nights</span>${saved ? "" : `<span class="chip warn">not uploaded yet</span>`}</p></div>
       ${app.canEdit && sortedDoctors().length > 1 ? `<label class="check" for="edit-for">Editing for <select id="edit-for" data-bind="editFor">${sortedDoctors().map(d => `<option value="${esc(d.uid)}" ${d.uid === id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>` : ""}
     </div>
-    ${locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : ""}
+    ${msaLock && !lockedForMe(month) ? `<div class="note">Your ${esc(monthLabel(month))} roster was set by the MSA office. To change a duty, ask under <b>Swaps &amp; changes</b>; the MSA approves every change.</div>` : locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : ""}
     ${datesOf(month).some(holidayOf) ? `<p class="muted small"><span class="hdot" aria-hidden="true"></span> Public holiday: hover or long-press the day to see which one.</p>` : ""}
     ${stale ? `<div class="note bad">This roster changed while you were editing (for example, a swap was accepted). Saving now would overwrite that change. <button class="btn ghost" data-act="discard" id="stale-reset">Start over from the latest</button></div>` : ""}
     ${stretches.map(st => { const stt = extStatus(id, st); return `<div class="note${stt === "approved" ? " ok" : stt === "rejected" ? " bad" : ""}"><b>Extended duty: ${esc(stretchText(st))}.</b> ${stt === "approved" ? "Approved by the MSA." : stt === "pending" ? "Waiting for MSA approval." : stt === "rejected" ? "Not approved by the MSA. Please change these duties so there's a break." : "Duties over " + MAX_STRETCH + " hours need MSA approval: you'll be asked for a reason when you save."}</div>`; }).join("")}
@@ -2839,9 +3093,91 @@ function renderMine() {
   ${locked ? "" : renderUpload(month)}
   ${renderCalendar(month, id)}
   ${renderMsaSend(month, id, work)}
+  ${app.canEdit && !app.sample ? renderMsaUpload(month) : ""}
   ${app.canEdit ? renderDeptUpload(month) : ""}
   </div>`;
   return html;
+}
+/* ---------- the MSA roster workbook: every department in one Excel file ----------
+   Download the template (one sheet per department, one row per doctor, one column per day, pre-filled with what's on file),
+   fill it in, upload it. Every cell is checked first; nothing is saved while anything is wrong. Saved rosters are locked:
+   doctors change them only through requests the coordinator approves. */
+const WB_TITLE = "Eastridge duty roster";
+async function downloadRosterTemplate(month) {
+  const XLSX = await loadXLSX(), wb = XLSX.utils.book_new(), days = datesOf(month);
+  const byDept = {}; sortedDoctors().forEach(d => (byDept[d.dept || "No department"] ||= []).push(d));
+  const depts = Object.keys(byDept).sort((a, b) => (DEPARTMENTS.indexOf(a) + 1 || 99) - (DEPARTMENTS.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  const help = [[WB_TITLE, month], [], ["How to fill this in"], ["1. Each sheet is one department. Each row is one doctor. Each column is a day of " + monthLabel(month) + "."],
+    ["2. Type the shift in the day's cell: M (Morning 08-14), E (Evening 14-20), N (Night 20-08). Two shifts the same day: ME, EN or MN. Leave the cell empty for no duty."],
+    ["3. Don't change column A (the doctor's ID), the sheet names or the month in cell B1."], ["4. To add a doctor, they must first register and be approved in the app; then download a fresh template."],
+    ["5. Upload the whole file under Edit rosters. Nothing is saved until every cell is correct."]];
+  const hw = XLSX.utils.aoa_to_sheet(help); hw["!cols"] = [{ wch: 120 }, { wch: 12 }]; XLSX.utils.book_append_sheet(wb, hw, "Instructions");
+  for (const dept of depts) {
+    const rows = [[WB_TITLE, month, dept], ["ID", "Doctor", "Designation", ...days.map(d => +d.slice(8))], ["", "", "", ...days.map(d => DOW[dow(d)].slice(0, 2))]];
+    byDept[dept].forEach(d => { const r = onlyMonth(rosterOf(month, d.uid) || {}, month); rows.push([d.uid, d.name, d.designation || "", ...days.map(day => SHIFTS.filter(x => hasDuty(r, day, x.code)).map(x => x.code).join(""))]); });
+    const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = [{ wch: 30, hidden: true }, { wch: 28 }, { wch: 14 }, ...days.map(() => ({ wch: 4 }))]; ws["!freeze"] = { xSplit: 3, ySplit: 3 };
+    XLSX.utils.book_append_sheet(wb, ws, dept.replace(/[\\\/\?\*\[\]:]/g, "-").slice(0, 31));
+  }
+  XLSX.writeFile(wb, "Eastridge-Roster-Template-" + month + ".xlsx");
+}
+/* Read the workbook: { byDoc: { uid: shifts }, errors: [text], sheets: [{ name, doctors, duties }] }. Pure, so it can be tested. */
+function parseRosterWorkbook(sheets, month, doctors) {
+  const out = { byDoc: {}, errors: [], sheets: [], seen: {} }, days = datesOf(month), byName = {};
+  Object.values(doctors).forEach(d => { const k = normName(d.name); (byName[k] ||= []).push(d); });
+  for (const [sheet, rows] of sheets) {
+    if (sheet === "Instructions") continue;
+    const err = m => out.errors.push(sheet + ": " + m);
+    if (String((rows[0] || [])[0]).trim() !== WB_TITLE) { err("this isn't a sheet from the roster template (cell A1 should say \"" + WB_TITLE + "\")."); continue; }
+    const m = String((rows[0] || [])[1] || "").trim();
+    if (m !== month) { err("this file is for " + (/^\d{4}-\d{2}$/.test(m) ? monthLabel(m) : "an unknown month") + ", not " + monthLabel(month) + ". Switch month or download the right template."); continue; }
+    const head = rows[1] || [], col = {}; head.forEach((h, i) => { const n = parseInt(h, 10); if (i >= 3 && n >= 1 && n <= days.length && String(n) === String(h).trim()) col[n] = i; });
+    if (Object.keys(col).length !== days.length) { err("the day columns (1 to " + days.length + ") in row 2 have been changed. Download a fresh template."); continue; }
+    let docs = 0, duties = 0;
+    rows.slice(3).forEach((row, i) => {
+      const line = i + 4, id = String(row[0] || "").trim(), name = String(row[1] || "").trim();
+      const cells = days.map((_, k) => row[col[k + 1]]);
+      if (!id && !name) { if (cells.some(c => String(c == null ? "" : c).trim())) err("row " + line + " has duties but no doctor."); return; }
+      let d = id ? doctors[id] : null;
+      if (!d && !id) { const hits = byName[normName(name)] || []; if (hits.length === 1) d = hits[0]; else if (hits.length > 1) { err("row " + line + ": more than one doctor is called " + name + ". Use the template's rows."); return; } }
+      if (!d) { err("row " + line + ": " + (name || id) + " isn't an approved doctor on the roster. They must register and be approved first."); return; }
+      if (out.seen[d.uid]) { err("row " + line + ": " + d.name + " is already listed on sheet " + out.seen[d.uid] + ". Each doctor goes on one sheet only."); return; }
+      out.seen[d.uid] = sheet;
+      let shifts = {};
+      cells.forEach((c, k) => {
+        const p = parseShiftCell(c); if (p.empty || p.off) return;
+        if (p.bad) { err("row " + line + " (" + d.name + "), day " + (k + 1) + ": \"" + String(c).trim() + "\" isn't a shift. Use M, E, N, ME, EN, MN or leave it empty."); return; }
+        p.codes.forEach(code => { shifts = withDuty(shifts, days[k], code); duties++; });
+      });
+      out.byDoc[d.uid] = shifts; docs++;
+    });
+    out.sheets.push({ name: sheet, doctors: docs, duties });
+  }
+  if (!out.sheets.length && !out.errors.length) out.errors.push("No department sheets found. Use the template downloaded from this page.");
+  return out;
+}
+async function readRosterWorkbook(file) {
+  try {
+    const XLSX = await loadXLSX(), wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const sheets = wb.SheetNames.map(n => [n, XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" })]);
+    state.msaUpload = { fileName: file.name, month: state.month, ...parseRosterWorkbook(sheets, state.month, state.doctors) };
+  } catch (err) { toast("Couldn't read " + file.name + ": " + (err.message || "unknown error") + ". Use the template downloaded from this page."); }
+  render();
+}
+function renderMsaUpload(month) {
+  const u = state.msaUpload && state.msaUpload.month === month ? state.msaUpload : null, busy = app.busy ? "disabled" : "";
+  const ids = u ? Object.keys(u.byDoc) : [], missing = u ? sortedDoctors().filter(d => !u.byDoc[d.uid]) : [];
+  return `<section class="panel" style="grid-column:1/-1" id="msa-wb">
+    <h2>All departments in one Excel file</h2>
+    <p class="muted small">Download the template for ${esc(monthLabel(month))}: one sheet per department, already filled with what's on file. Type M, E or N in each day, then upload the whole file. Every cell is checked before anything is saved. Rosters saved here are locked: doctors can only change them through requests you approve.</p>
+    <div class="btns"><button class="btn" data-act="wb-template" id="wb-template" ${busy}>${ic("download", 16)} Download template for ${esc(monthLabel(month))}</button></div>
+    <div class="field"><label for="wb-file">Upload the filled-in template</label><input type="file" id="wb-file" accept=".xlsx" ${busy}></div>
+    ${u ? `<div class="item"><div class="head"><b>${esc(u.fileName)}</b><span class="muted small">${u.sheets.length} department${u.sheets.length === 1 ? "" : "s"} · ${ids.length} doctors · ${u.sheets.reduce((n, x) => n + x.duties, 0)} duties</span></div>
+      ${u.errors.length ? `<div class="note bad" id="wb-errors"><b>${u.errors.length} problem${u.errors.length === 1 ? "" : "s"} to fix in the file. Nothing has been saved.</b><ul class="plain small" style="margin-top:6px">${u.errors.slice(0, 40).map(e => `<li>${esc(e)}</li>`).join("")}${u.errors.length > 40 ? `<li>…and ${u.errors.length - 40} more</li>` : ""}</ul></div>`
+        : `<div class="note ok" id="wb-ok">Every cell is correct.</div>`}
+      ${u.sheets.length ? `<div class="boardwrap"><table class="mini"><thead><tr><th>Department sheet</th><th>Doctors</th><th>Duties</th></tr></thead><tbody>${u.sheets.map(x => `<tr><td>${esc(x.name)}</td><td>${x.doctors}</td><td>${x.duties}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${missing.length && !u.errors.length ? `<div class="note">Not in the file, so left as they are: ${missing.slice(0, 15).map(d => esc(d.name)).join(", ")}${missing.length > 15 ? " …" : ""}.</div>` : ""}
+      <div class="btns"><button class="btn primary" data-act="wb-apply" id="wb-apply" ${busy || u.errors.length || !ids.length ? "disabled" : ""}>${state.deptSaving || "Save rosters for " + ids.length + " doctor" + (ids.length === 1 ? "" : "s")}</button><button class="btn ghost" data-act="wb-drop" id="wb-drop" ${busy}>Discard file</button></div></div>` : ""}
+  </section>`;
 }
 function renderDeptUpload(month) {
   const u = state.deptUpload && state.deptUpload.month === month ? state.deptUpload : null;
@@ -2886,7 +3222,7 @@ Dr. Bilal,N,,E,,M,,N</pre></div>
 }
 function renderUpload(month) {
   const u = state.upload && state.upload.month === month ? state.upload : null;
-  const disabled = !canAct() ? "disabled" : "";
+  const disabled = !canAct() || (!app.canEdit && editTarget() === app.uid && rosterLocked(month, app.uid)) ? "disabled" : "";
   const other = u ? Object.entries(u.otherMonths) : [];
   return `<section class="panel">
     <h2>Upload from a file</h2>
@@ -2976,7 +3312,7 @@ function waSend(win, toId, text) {
 }
 function waAbort(win) { try { if (win) win.close(); } catch (_) {} }
 const reqText = r => "Assalam o Alaikum " + docName(r.to) + ", I've sent you a duty " + (r.type === "swap" ? "swap" : "cover") + " request on the Eastridge duty roster: " + plainReq(r) + ". Please accept or decline it here:";
-const answerText = r => "Assalam o Alaikum " + docName(r.from) + ", I've " + r.status + " your request on the Eastridge duty roster: " + plainReq(r) + ".";
+const answerText = r => "Assalam o Alaikum " + docName(r.from) + ", " + (/MSA/.test(r.status) ? "your request on the Eastridge duty roster was " + r.status : "I've " + r.status + " your request on the Eastridge duty roster") + ": " + plainReq(r) + ".";
 function renderExtPrompt() {
   const x = state.extPrompt; if (!x) return "";
   return `<div class="pop-back" data-act="ext-cancel"></div><div class="pop" role="dialog" aria-modal="true" aria-labelledby="ext-title">
@@ -3010,9 +3346,12 @@ function waButton(toId, text, id) {
   return `<a class="btn wa" href="${esc(href)}" target="_blank" rel="noopener" id="${esc(id)}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>${n ? "WhatsApp " + esc(docName(toId)) : "Send on WhatsApp"}</a>${n ? "" : `<span class="muted small">${esc(docName(toId))} hasn't added a WhatsApp number, so you'll pick the chat yourself.</span>`}`;
 }
 function when(ts) { if (!ts) return ""; const d = new Date(ts); return d.getDate() + " " + MON_SHORT[d.getMonth()] + ", " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
-const STATUS = { pending: "Waiting", accepted: "Done", done: "Done", declined: "Declined", cancelled: "Cancelled", failed: "Couldn't apply" };
+const STATUS = { pending: "Waiting", agreed: "Waiting for MSA", accepted: "Approved", done: "Done", declined: "Declined", rejected: "Not approved by MSA", cancelled: "Cancelled", failed: "Couldn't apply" };
+const waitLabel = r => r.status === "agreed" ? "Waiting for MSA approval" : "Waiting for " + docName(r.to);
 function previewWarnings(req) {
-  const month = req.month, A = combined(req.from, month), B = req.to ? combined(req.to, month) : {};
+  const month = req.month;
+  if (!app.sample && !state.rosters[month]) return { warns: [] }; // that month isn't loaded on screen; the approval re-checks it in one step
+  const A = combined(req.from, month), B = req.to ? combined(req.to, month) : {};
   const plan = planChange(req, A, B, { from: docName(req.from), to: docName(req.to) });
   if (plan.error) return { error: plan.error, warns: [] };
   const warns = [];
@@ -3026,20 +3365,30 @@ function renderChanges() {
   const incoming = pendingForMe();
   const outgoing = pendingList().filter(r => r.from === app.uid);
   const fullLog = app.canEdit || app.sample; // only coordinators see other people's changes
-  const history = fullLog ? state.requests.filter(r => r.month === month && r.status !== "pending") : [];
-  const othersPending = fullLog ? pendingList().filter(r => r.from !== app.uid && r.to !== app.uid && r.month === month) : [];
+  const history = fullLog ? state.requests.filter(r => r.month === month && r.status !== "pending" && r.status !== "agreed") : [];
+  const msaQueue = app.canEdit ? awaitingMsa() : [];
+  const othersPending = fullLog ? pendingList().filter(r => r.from !== app.uid && r.to !== app.uid && r.month === month && r.status === "pending") : [];
   const tile = (to, n, label, cls) => `<button class="tile ${cls || ""}" data-act="jump" data-to="${to}"><b>${n}</b><span>${label}</span></button>`;
-  let html = `<div class="ck-tiles sw-tiles">${tile("sw-in", incoming.length, "waiting for your answer", incoming.length ? "wn" : "")}${tile("sw-out", outgoing.length + othersPending.length, "sent and waiting")}${fullLog ? tile("sw-log", history.length, "changes logged this month") : ""}</div><div class="grid2">`;
+  let html = `<div class="ck-tiles sw-tiles">${app.canEdit ? tile("sw-msa", msaQueue.length, "waiting for your approval", msaQueue.length ? "wn" : "") : ""}${tile("sw-in", incoming.length, "waiting for your answer", incoming.length ? "wn" : "")}${tile("sw-out", outgoing.length + othersPending.length, "sent and waiting")}${fullLog ? tile("sw-log", history.length, "changes logged this month") : ""}</div>${!app.canEdit && mine ? `<p class="small muted sw-limit">Every swap, hand-over and move needs the MSA's approval. You've used <b>${changesUsed(app.uid, month)} of ${MAX_CHANGES}</b> changes for ${esc(monthLabel(month))}.</p>` : ""}`;
+  if (app.canEdit) html += `<section class="panel" id="sw-msa"><h2>Waiting for your approval</h2>${msaQueue.length ? `<div class="list">${msaQueue.map(r => {
+    const pv = previewWarnings(r), n = changesUsed(r.from, r.month);
+    return `<div class="item rq rq-pending"><div class="head"><span class="pill pending">${r.type === "swap" ? "Swap" : r.type === "cover" ? "Hand-over" : "Move"}</span><span class="muted small">${r.type === "move" ? "" : esc(docName(r.to)) + " agreed · "}${when(r.agreedAt || r.createdAt)}</span></div>
+      ${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}
+      <p class="small ${n > MAX_CHANGES ? "bad-t" : "muted"}">${esc(docName(r.from))}: change ${n} of ${MAX_CHANGES} allowed in ${esc(monthLabel(r.month))}.</p>
+      ${pv.error ? `<div class="note bad">${esc(pv.error)}</div>` : ""}${pv.warns.map(w => `<div class="note">Approving also approves: ${esc(w.replace(/ \(needs MSA approval; it will be requested\)/, ""))}</div>`).join("")}
+      <div class="btns"><button class="btn primary" data-act="msa-approve" data-id="${esc(r.id)}" id="msa-ok-${esc(r.id)}" ${app.busy || pv.error ? "disabled" : ""}>Approve</button><button class="btn" data-act="msa-reject" data-id="${esc(r.id)}" id="msa-no-${esc(r.id)}" ${app.busy ? "disabled" : ""}>Don't approve</button></div></div>`;
+  }).join("")}</div>` : `<p class="muted">Nothing waiting. When both doctors agree on a swap or hand-over, or a doctor asks to move a duty, it comes here. Rosters change only when you approve.</p>`}</section>`;
+  html += `<div class="grid2">`;
   html += `<section class="panel" id="sw-in"><h2>Waiting for your answer</h2>${incoming.length ? `<div class="list">${incoming.map(r => {
     const pv = previewWarnings(r);
     return `<div class="item rq rq-pending"><div class="head"><span class="pill pending">${r.type === "swap" ? "Swap" : "Cover"}</span><span class="muted small">${when(r.createdAt)}</span></div>
       ${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}
-      ${pv.error ? `<div class="note bad">${esc(pv.error)}</div>` : ""}${pv.warns.map(w => `<div class="note">If you accept: ${esc(w)}</div>`).join("")}
-      ${lockedForMe(r.month) ? `<div class="note">${esc(monthLabel(r.month))} is closed, so this can no longer be accepted.</div>` : ""}<div class="btns"><button class="btn primary" data-act="accept" data-id="${esc(r.id)}" id="acc-${esc(r.id)}" ${app.busy || !canAct() || lockedForMe(r.month) ? "disabled" : ""}>Accept</button><button class="btn" data-act="decline" data-id="${esc(r.id)}" id="dec-${esc(r.id)}" ${app.busy || !canAct() ? "disabled" : ""}>Decline</button></div></div>`;
-  }).join("")}</div>` : `<p class="muted">Nothing waiting. When a colleague asks you to swap or cover a duty, it shows up here.</p>`}</section>`;
+      ${pv.error ? `<div class="note bad">${esc(pv.error)}</div>` : ""}${pv.warns.map(w => `<div class="note">If this goes ahead: ${esc(w)}</div>`).join("")}
+      ${lockedForMe(r.month) ? `<div class="note">${esc(monthLabel(r.month))} is closed, so this can no longer be accepted.</div>` : ""}<div class="btns"><button class="btn primary" data-act="accept" data-id="${esc(r.id)}" id="acc-${esc(r.id)}" ${app.busy || !canAct() || lockedForMe(r.month) ? "disabled" : ""}>Agree</button><button class="btn" data-act="decline" data-id="${esc(r.id)}" id="dec-${esc(r.id)}" ${app.busy || !canAct() ? "disabled" : ""}>Decline</button></div></div>`;
+  }).join("")}</div>` : `<p class="muted">Nothing waiting. When a colleague asks you to swap or cover a duty, it shows up here. If you agree, it goes to the MSA for approval.</p>`}</section>`;
   html += mine && canAct() && lockedForMe(month) ? `<section class="panel"><h2>Ask for a change</h2><p class="muted">${esc(monthLabel(month))} is over and closed, so duties can't be swapped or moved. Ask a coordinator if something needs correcting.</p></section>` : mine && canAct() ? renderRequestForm(month) : `<section class="panel"><h2>Ask for a change</h2><p class="muted">${!canAct() ? "Your account can't make changes yet." : app.myDoc && app.myDoc.offRoster ? "You're not on the duty roster, so you have no duties to swap." + (app.canEdit ? " You can correct any doctor's roster under Edit rosters." : "") : "Set up your doctor profile to swap or move duties."}</p></section>`;
   html += `</div>`;
-  if (outgoing.length || othersPending.length) html += `<section class="panel" id="sw-out"><h2>Sent and waiting</h2><div class="list">${[...outgoing, ...othersPending].map(r => `<div class="item rq rq-pending"><div class="head"><span class="pill pending">Waiting for ${esc(docName(r.to))}</span><span class="muted small">${when(r.createdAt)}</span></div>${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}${r.from === app.uid ? `<div class="btns">${app.sample ? "" : waButton(r.to, reqText(r), "wa-req-" + r.id)}<button class="btn" data-act="cancel-req" data-id="${esc(r.id)}" id="can-${esc(r.id)}" ${app.busy ? "disabled" : ""}>Cancel request</button></div>` : ""}</div>`).join("")}</div></section>`;
+  if (outgoing.length || othersPending.length) html += `<section class="panel" id="sw-out"><h2>Sent and waiting</h2><div class="list">${[...outgoing, ...othersPending].map(r => `<div class="item rq rq-pending"><div class="head"><span class="pill pending">${esc(waitLabel(r))}</span><span class="muted small">${when(r.createdAt)}</span></div>${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}${r.from === app.uid ? `<div class="btns">${app.sample || r.status !== "pending" ? "" : waButton(r.to, reqText(r), "wa-req-" + r.id)}<button class="btn" data-act="cancel-req" data-id="${esc(r.id)}" id="can-${esc(r.id)}" ${app.busy ? "disabled" : ""}>Cancel request</button></div>` : ""}</div>`).join("")}</div></section>`;
   const answered = r => r.to === app.uid && r.from !== app.uid && (r.status === "accepted" || r.status === "declined");
   if (fullLog) html += `<section class="panel" id="sw-log"><h2>Change log for ${esc(monthLabel(month))}</h2>${history.length ? `<div class="list">${history.map(r => `<div class="item rq rq-${esc(r.status)}"><div class="head"><span class="pill ${esc(r.status)}">${STATUS[r.status] || esc(r.status)}</span><span class="muted small">${when(r.decidedAt || r.createdAt)}</span></div>${reqVisual(r)}${r.reason ? `<p class="small muted">${esc(r.reason)}</p>` : ""}${answered(r) && !app.sample ? `<div class="btns">${waButton(r.from, answerText(r), "wa-ans-" + r.id)}</div>` : ""}</div>`).join("")}</div>` : `<p class="muted">No changes this month yet. Uploads, edits, swaps, hand-overs and moves are all recorded here.</p>`}</section>`;
   return html;
@@ -3051,8 +3400,10 @@ function renderRequestForm(month) {
   const theirs = f.colleague ? dutyList(onlyMonth(rosterOf(month, f.colleague) || {}, month)) : [];
   const req = buildReq();
   const pv = req ? previewWarnings(req) : null;
+  const used = changesUsed(app.uid, month), full = used >= MAX_CHANGES;
   let body = "";
-  if (!my.length) body = `<p class="muted">You have no duties in ${esc(monthLabel(month))} to change. Upload your roster under My roster first.</p>`;
+  if (full) body = `<div class="note bad">You've used all ${MAX_CHANGES} changes allowed for ${esc(monthLabel(month))}. Speak to the MSA office if a duty really must change.</div>`;
+  else if (!my.length) body = `<p class="muted">You have no duties in ${esc(monthLabel(month))} to change. Upload your roster under My roster first.</p>`;
   else {
     body = `<div class="field"><label for="rq-give">Your duty</label><select id="rq-give" data-bind="form.give"><option value="">Choose one of your duties</option>${giveOpts}</select></div>`;
     if (f.type !== "move") body += `<div class="field"><label for="rq-col">Colleague</label><select id="rq-col" data-bind="form.colleague"><option value="">Choose a colleague</option>${(() => { const own = myDept(), g = {}; colleagues.forEach(d => (g[d.dept || "No department"] ||= []).push(d));
@@ -3066,15 +3417,15 @@ function renderRequestForm(month) {
     }
     if (pv && pv.error) body += `<div class="note bad">${esc(pv.error)}</div>`;
     if (pv) body += pv.warns.map(w => `<div class="note">Heads up: ${esc(w)}</div>`).join("");
-    const label = f.type === "swap" ? "Send swap request" : f.type === "cover" ? "Ask them to cover" : "Move my duty";
+    const label = f.type === "swap" ? "Send swap request" : f.type === "cover" ? "Ask them to cover" : "Ask the MSA to move it";
     body += `<div class="btns"><button class="btn primary" data-act="submit-req" id="rq-submit" ${!req || (pv && pv.error) || app.busy ? "disabled" : ""}>${label}</button></div>
-      <p class="muted small">${f.type === "move" ? "Moving your own duty takes effect straight away and is logged." : "Nothing changes until your colleague accepts. Then both rosters update together."}</p>`;
+      <p class="muted small">${f.type === "move" ? "This goes to the MSA for approval. Your roster changes only once it's approved." : "Nothing changes until your colleague agrees and the MSA approves. Then both rosters update together."} This will be change ${used + 1} of ${MAX_CHANGES} for ${esc(monthLabel(month))}.</p>`;
   }
   return `<section class="panel"><h2>Ask for a change</h2>
     <div class="seg sw-types" role="group" aria-label="Kind of change">
       <button data-act="form-type" data-type="swap" aria-pressed="${f.type === "swap"}" id="ty-swap">${ic("swap", 20)}<span><b>Swap with a colleague</b><small>Trade one of your duties for one of theirs</small></span></button>
       <button data-act="form-type" data-type="cover" aria-pressed="${f.type === "cover"}" id="ty-cover">${ic("user", 20)}<span><b>Hand over to a colleague</b><small>They work your duty, you give nothing back</small></span></button>
-      <button data-act="form-type" data-type="move" aria-pressed="${f.type === "move"}" id="ty-move">${ic("clock", 20)}<span><b>Move to another day or shift</b><small>Change your own duty, no one else involved</small></span></button>
+      <button data-act="form-type" data-type="move" aria-pressed="${f.type === "move"}" id="ty-move">${ic("clock", 20)}<span><b>Move to another day or shift</b><small>Change your own duty; the MSA approves it</small></span></button>
     </div>${body}</section>`;
 }
 function buildReq() {
@@ -3213,18 +3564,18 @@ const actions = {
   },
   async "lv-submit"() {
     const f = state.lv || {};
-    if (!LEAVE_TYPES[f.type]) { toast("Choose the type of leave."); return; }
+    if (!APPLY_TYPES.includes(f.type)) { toast("Choose the type of leave."); return; }
     if (!f.from || !f.to) { toast("Choose the dates."); return; }
     if (f.to < f.from) { toast("The last day can't be before the first day."); return; }
     if (datesBetween(f.from, f.to).length > 90) { toast("Leave can be at most 90 days in one request."); return; }
-    if (f.from < todayKey && f.type !== "sick" && f.type !== "emergency") { toast("Casual, Annual and Ex-Pakistan leave can't start in the past."); return; }
+    if (f.from < todayKey && f.type !== "sick") { toast("Only sick leave can start in the past."); return; }
+    { const e = policyError(app.uid, f, leaveList()); if (e) { toast(e); return; } }
     if (!String(f.reason || "").trim()) { toast("Add a reason (it stays confidential)."); return; }
     const fx = FIXED_BY_DEPT[app.myDoc.dept], g = isHod() ? myHodGroups()[0] : fx || app.myDoc.hod, hodUid = isHod() || fx || hodUidOf(g) === app.uid ? "" : hodUidOf(g); // HODs and Radiology/Anaesthesia/MSA: to the MSA office
     const clash = leaveList().find(l => l.uid === app.uid && (l.status === "pending" || l.status === "approved") && l.from <= f.to && f.from <= l.to);
     if (clash) { toast("You already have leave on some of these days (" + fmtRange(clash.from, clash.to) + ")."); return; }
-    const bc = balanceCheck(app.uid, f.type, f.from, f.to), over = bc.filter(x => x.over);
-    if (over.length && !confirm("This is " + over.map(x => x.over + " day" + (x.over === 1 ? "" : "s") + " more than your " + LEAVE_POOLS[x.pool].label + " balance" + (bc.length > 1 ? " for " + x.year : "")).join(" and ") + ". Apply anyway? Your HOD decides.")) return;
-    const doc = { uid: app.uid, name: docName(app.uid), dept: app.myDoc.dept || "", group: g, hodUid, type: f.type, from: f.from, to: f.to, reason: String(f.reason).trim(), status: "pending", relief: {}, createdAt: Date.now() };
+    const bc = balanceCheck(app.uid, f.type, f.from, f.to);
+    const doc = { uid: app.uid, name: docName(app.uid), dept: app.myDoc.dept || "", group: g, hodUid, type: f.type, from: f.from, to: f.to, reason: String(f.reason).trim(), status: "pending", relief: {}, createdAt: Date.now(), ...(f.type === "sick" && f.medical ? { medical: true } : {}) };
     const to = hodUid ? hodUid : null, n = to ? 0 : waNumber(state.contact && state.contact.msaWhatsApp), win = to || n ? waWindow() : null;
     const ok = await guarded(() => dbCall(() => app.db.collection("leaves").add(doc)), "Leave request sent to " + (hodUid ? HOD_BY[g].name : "the MSA office") + ".");
     if (!ok) { waAbort(win); return; }
@@ -3240,7 +3591,7 @@ const actions = {
   async "lv-ask"(b) {
     const l = state.leaves[b.dataset.id], [date, shift] = b.dataset.key.split("|"), to = b.dataset.to; if (!l) return;
     const month = date.slice(0, 7), win = waWindow();
-    const req = { type: "cover", month, from: app.uid, to, give: { date, shift }, giveDept: dutyDept(app.uid, date, shift), note: "Cover for my " + LEAVE_TYPES[l.type].toLowerCase() + " leave (" + fmtRange(l.from, l.to) + ")" };
+    const req = { type: "cover", forLeave: l.id, month, from: app.uid, to, give: { date, shift }, giveDept: dutyDept(app.uid, date, shift), note: "Cover for my " + LEAVE_TYPES[l.type].toLowerCase() + " leave (" + fmtRange(l.from, l.to) + ")" };
     const ok = await guarded(async () => {
       await store.addRequest({ ...req, status: "pending" });
       await dbCall(() => app.db.collection("leaves").doc(l.id).update({ ["relief." + b.dataset.key]: to }));
@@ -3390,7 +3741,11 @@ const actions = {
     catch (err) { a.err = authMessage(err); }
     render();
   },
-  async approve(b) { const id = b.dataset.id; await guarded(() => store.setApproved(id, true), "Approved. They can now use the roster."); },
+  async approve(b) {
+    const id = b.dataset.id, d = (app.allDoctors || {})[id];
+    if (d && !validDocName(d.name)) { toast("This account has no proper name on its profile. Ask them to add their full name before you approve."); return; }
+    await guarded(() => store.setApproved(id, true), "Approved. They can now use the roster.");
+  },
   async "reject-doc"(b) { const id = b.dataset.id; await guarded(() => store.removeDoctor(id), "Sign-up rejected."); },
   async "roster-off"(b) { const id = b.dataset.id; await guarded(() => store.setOffRoster(id, true), id === app.uid ? "You're off the duty roster. You keep full coordinator access." : "Taken off the duty roster. They keep their access."); },
   async "roster-on"(b) { const id = b.dataset.id; await guarded(() => store.setOffRoster(id, false), "Back on the duty roster."); },
@@ -3477,7 +3832,7 @@ const actions = {
     markSeen([extId(uid, st) + ":p"]);
     if (ok && !app.sample) waSend(win, uid, "Assalam o Alaikum " + docName(uid) + ", your extended duty (" + stretchText(st) + ") has been " + (approve ? "approved by the MSA." : "NOT approved by the MSA. Please change these duties on the roster so there's a break.")); else waAbort(win);
   },
-  "popup-review"() { markSeen(pendingForMe().map(r => r.id)); state.tab = "changes"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); },
+  "popup-review"() { markSeen(popupWaiting().map(r => r.id)); state.tab = "changes"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); },
   "cover-later"() { markSeen([...coverPrompts().map(x => x.seen), ...coverRefusals().map(x => x.seen)]); render(); },
   "cover-open"() { markSeen(coverRefusals().map(x => x.seen)); state.tab = "board"; state.dept = "all"; render(); window.scrollTo({ top: 0 }); },
   async "cover-answer"(b) {
@@ -3490,9 +3845,97 @@ const actions = {
   },
   "ext-pop-later"() { const k = extAlerts().map(x => x.seen); markSeen(k); if (!app.canEdit) markLocalSeen(k); render(); },
   "ext-pop-open"() { const items = extAlerts(); markSeen(items.map(x => x.seen)); if (!app.canEdit) markLocalSeen(items.map(x => x.seen)); state.tab = app.canEdit ? "checks" : "mine"; if (items[0]) state.month = items[0].r.month; subscribeMonth(); render(); window.scrollTo({ top: 0 }); },
-  "popup-later"() { markSeen(pendingForMe().map(r => r.id)); render(); toast("You can answer it any time under Swaps & changes."); },
+  async "policy-ok"() {
+    state.policyDone = true; render();
+    try { localStorage.setItem("policy-seen", POLICY_V); } catch (_) {}
+    if (app.myDoc && app.myDoc.approved === true) { try { await app.db.collection("doctors").doc(app.uid).update({ policySeen: POLICY_V, policySeenAt: Date.now() }); } catch (_) {} }
+  },
+  async "push-on"() {
+    await guarded(async () => {
+      if (await Notification.requestPermission() !== "granted") throw new Error("Notifications weren't allowed. You can allow them in your browser's site settings.");
+      const reg = await navigator.serviceWorker.ready;
+      const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const j = sub.toJSON();
+      await app.db.collection("pushsubs").doc(await pushSubDoc(sub)).set({ uid: app.uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, at: Date.now() });
+      app.pushOn = true;
+    }, "Notifications are on for this device.");
+  },
+  async "push-off"() {
+    await guarded(async () => {
+      const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+      if (sub) { try { await app.db.collection("pushsubs").doc(await pushSubDoc(sub)).delete(); } catch (_) {} await sub.unsubscribe(); }
+      app.pushOn = false;
+    }, "Notifications are off for this device.");
+  },
+  async "push-send"() {
+    const d = state.pushDraft || {}, title = (d.title || "").trim(), body = (d.body || "").trim();
+    if (!title || !body) return toast("Write a title and a message first.", true);
+    await guarded(async () => {
+      const res = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + await app.auth.currentUser.getIdToken() }, body: JSON.stringify({ title, body }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Couldn't send (" + res.status + ").");
+      state.pushResult = `Sent to ${j.sent} device${j.sent === 1 ? "" : "s"}${j.failed ? `, ${j.failed} failed` : ""}${j.gone ? `, ${j.gone} no longer subscribed (removed)` : ""}.`;
+      state.pushDraft = null;
+    }, "Notification sent.");
+  },
+  "popup-later"() { markSeen(popupWaiting().map(r => r.id)); render(); toast("You can answer it any time under Swaps & changes."); },
   async install() { if (!installEvent) return; installEvent.prompt(); try { await installEvent.userChoice; } catch (_) {} installEvent = null; render(); },
   "install-dismiss"() { try { localStorage.setItem("install-dismissed", "1"); } catch (_) {} render(); },
+  "roll-g"(b) { state.rollG = state.rollG === b.dataset.g ? "" : b.dataset.g; render(); },
+  async "roll-xlsx"() {
+    await guarded(async () => {
+      const XLSX = await loadXLSX(), rows = []; rollGroups().forEach(g => g.list.forEach((d, i) => rows.push({ Department: g.label, "No.": i + 1, Name: d.name, Designation: d.designation || "", Mobile: d.phone || "", Email: d.email || "", "On duty roster": d.offRoster ? "No" : "Yes" })));
+      const ws = XLSX.utils.json_to_sheet(rows); ws["!cols"] = [{ wch: 16 }, { wch: 5 }, { wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 30 }, { wch: 14 }];
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Nominal roll"); XLSX.writeFile(wb, "Eastridge-Nominal-Roll-" + todayKey + ".xlsx");
+    }, "Nominal roll downloaded.");
+  },
+  "rd-station"(b) { const f = state.rd; f.station = f.station === b.dataset.d ? "" : b.dataset.d; f.marks = {}; f.note = ""; render(); },
+  "rd-mark"(b) { state.rd.marks[b.dataset.id] = b.dataset.m; render(); },
+  async "rd-save"() {
+    const f = state.rd, slot = { date: f.date, shift: f.shift }, ids = onDutyIds(slot, f.station) || [], prev = (state.rounds || []).find(x => x.shift === f.shift && x.station === f.station);
+    const marks = {}; ids.forEach(id => (marks[id] = f.marks[id] || (prev && prev.marks && prev.marks[id]) || ""));
+    if (ids.some(id => !marks[id])) { toast("Mark every doctor first."); return; }
+    const id = (f.date + "_" + f.shift + "_" + f.station).replace(/[^\w-]+/g, "-"), reports = { ...((prev && prev.reports) || {}) };
+    const ok = await guarded(async () => {
+      for (const uid of ids) { // late / absent: a report for the coordinator; changed (or back to present): the old report is withdrawn
+        const was = prev && prev.marks && prev.marks[uid], now = marks[uid], d = (app.allDoctors || {})[uid] || {}, group = groupOf(uid);
+        if (was === now) continue;
+        if (reports[uid]) { await dbCall(() => app.db.collection("absences").doc(reports[uid]).update({ status: "withdrawn", closedAt: Date.now() })).catch(() => {}); delete reports[uid]; }
+        if (now === "present") continue;
+        const ref = app.db.collection("absences").doc();
+        await dbCall(() => ref.set({ uid, name: d.name || "", dept: d.dept || "", group, hodUid: group ? hodUidOf(group) : "", date: f.date, shift: f.shift, type: now, time: "", note: ("Found " + now + " on MSA rounds in " + f.station + (f.note ? ". " + f.note : "")).slice(0, 300), reportedBy: app.uid, reporterName: docName(app.uid), reportedRole: "rounds", status: "open", createdAt: Date.now() }));
+        reports[uid] = ref.id;
+      }
+      await dbCall(() => app.db.collection("rounds").doc(id).set({ date: f.date, shift: f.shift, station: f.station, marks, reports, note: String(f.note || "").trim(), by: app.uid, byName: docName(app.uid), at: Date.now() }));
+    }, "Attendance saved for " + f.station + ".");
+    if (ok) { f.marks = {}; f.note = ""; f.station = ""; render(); }
+  },
+  async "rounds-add"() { const id = state.roundsPick; if (!id) return; const list = [...new Set([...roundsStaff(), id])];
+    const ok = await guarded(() => dbCall(() => app.db.collection("settings").doc("contact").set({ rounds: list, updatedAt: Date.now(), updatedBy: app.uid }, { merge: true })), docName(id) + " can now do MSA rounds."); if (ok) { state.roundsPick = ""; render(); } },
+  async "rounds-del"(b) { const id = b.dataset.id, list = roundsStaff().filter(x => x !== id);
+    await guarded(() => dbCall(() => app.db.collection("settings").doc("contact").set({ rounds: list, updatedAt: Date.now(), updatedBy: app.uid }, { merge: true })), docName(id) + " no longer has rounds access."); },
+  "pay-m"(b) { state.payM = b.dataset.m; render(); },
+  async "pay-xlsx"(b) { await guarded(() => payrollXlsx(b.dataset.m), "Payroll sheet downloaded."); },
+  async "wb-template"() { await guarded(() => downloadRosterTemplate(state.month), "Template downloaded. Fill it in and upload it here."); },
+  "wb-drop"() { state.msaUpload = null; render(); },
+  async "wb-apply"() {
+    const u = state.msaUpload, month = state.month; if (!u || u.month !== month || u.errors.length) return;
+    const ids = Object.keys(u.byDoc); let done = 0;
+    const ok = await guarded(async () => {
+      for (const id of ids) {
+        state.deptSaving = "Saving " + (done + 1) + " of " + ids.length + "…"; render();
+        const before = onlyMonth(await store.getRoster(month, id), month), after = u.byDoc[id], diff = diffShifts(before, after);
+        await store.saveRoster(month, id, after); // a coordinator's save locks the roster
+        if (diff.added || diff.removed) await store.addRequest({ type: "edit", status: "done", month, from: id, added: diff.added, removed: diff.removed, first: !rosterOf(month, id), bulk: true, decidedAt: Date.now() });
+        await recordExtended(id, needsApproval(id, { ...(rosterOf(addMonths(month, -1), id) || {}), ...after }, month), "Entered by the MSA", true);
+        delete state.drafts[draftKey(month, id)]; done++;
+      }
+    }, "Saved and locked the rosters of " + ids.length + " doctor" + (ids.length === 1 ? "" : "s") + " for " + monthLabel(month) + ".");
+    state.deptSaving = "";
+    if (ok) state.msaUpload = null; else if (done) toast("Saved " + done + " of " + ids.length + " doctors before the error. Upload the same file again to finish.");
+    render();
+  },
   "dept-read-paste"() { state.deptUpload = deptParse("Pasted rows", parseCSV(state.deptPaste)); render(); },
   "dept-drop"() { state.deptUpload = null; render(); },
   "dept-mode"(b) { state.deptMode = b.dataset.mode; render(); },
@@ -3578,18 +4021,12 @@ const actions = {
   async "submit-req"() {
     const req = buildReq(); if (!req) return;
     const pv = previewWarnings(req); if (pv.error) { toast(pv.error); return; }
+    if (changesUsed(app.uid, req.month) >= MAX_CHANGES) { toast("You've used all " + MAX_CHANGES + " changes allowed for " + monthLabel(req.month) + "."); return; }
+    const dup = [...pendingList(), ...state.requests].find(r => (r.status === "pending" || r.status === "agreed") && r.from === app.uid && r.give.date === req.give.date && r.give.shift === req.give.shift);
     if (req.type === "move") {
-      await guarded(async () => {
-        const docA = await store.getRosterDoc(req.month, app.uid), A = docA.shifts;
-        const plan = planChange(req, A, {}, { from: docName(app.uid) });
-        if (plan.error) throw { message: plan.error };
-        await store.saveRoster(req.month, app.uid, plan.A, awayAfter(req, docA, null).A);
-        await store.addRequest({ ...req, status: "done", decidedAt: Date.now() });
-        const prevA = rosterOf(addMonths(req.month, -1), app.uid) || {};
-        await recordExtended(app.uid, newStretches({ ...prevA, ...A }, { ...prevA, ...plan.A }, req.month), "After moving a duty", app.canEdit);
-      }, "Moved to " + fmtDuty(req.take) + ".");
+      if (dup) { toast("You already have a waiting request for this duty. Cancel it first to send a new one."); return; }
+      await guarded(() => store.addRequest({ ...req, status: "agreed", agreedAt: Date.now() }), "Sent to the MSA for approval. Your roster changes once it's approved.");
     } else {
-      const dup = [...pendingList(), ...state.requests].find(r => r.status === "pending" && r.from === app.uid && r.give.date === req.give.date && r.give.shift === req.give.shift);
       if (dup) { toast("You already have a waiting request for this duty. Cancel it first to send a new one."); return; }
       const win = waWindow();
       req.giveDept = dutyDept(app.uid, req.give.date, req.give.shift); if (req.take) req.takeDept = dutyDept(req.to, req.take.date, req.take.shift);
@@ -3598,19 +4035,37 @@ const actions = {
     }
     resetForm(); render();
   },
+  // The colleague agrees: the request goes to the MSA. Nothing on either roster changes yet.
   async accept(b) {
-    const r = [...pendingList(), ...state.requests].find(x => x.id === b.dataset.id); if (!r || r.to !== app.uid) return;
+    const r = [...pendingList(), ...state.requests].find(x => x.id === b.dataset.id); if (!r || r.to !== app.uid || r.status !== "pending") return;
+    const pv = previewWarnings(r); if (pv.error) { toast(pv.error); return; }
+    const win = waWindow();
+    const ok = await guarded(() => store.updateRequest(r.id, { status: "agreed", agreedAt: Date.now() }), "Agreed. It's now with the MSA for approval.");
+    if (ok && !app.sample) waSend(win, r.from, answerText({ ...r, status: "agreed to" })); else waAbort(win);
+  },
+  // The coordinator approves: both rosters change together and any long stretch it creates is approved with it.
+  async "msa-approve"(b) {
+    const r = pendingList().find(x => x.id === b.dataset.id); if (!r || !app.canEdit || r.status !== "agreed") return;
+    if (changesUsed(r.from, r.month) > MAX_CHANGES && !confirm(docName(r.from) + " is over the limit of " + MAX_CHANGES + " changes for " + monthLabel(r.month) + ". Approve anyway?")) return;
     const win = waWindow();
     const ok = await guarded(async () => {
       const res = await store.acceptRequest(r);
       if (res.error) throw { message: res.error + (/already been answered/.test(res.error) ? "" : " The request was closed.") };
-      const { A, B, plan } = res;
-      for (const [uid, bef, aft, other] of [[r.from, A, plan.A, r.to], [r.to, B, plan.B, r.from]]) {
+      const { A, B, plan } = res, why = r.type === "swap" ? "After swapping with " : r.type === "cover" ? "After covering for " : "After moving a duty";
+      for (const [uid, bef, aft, other] of [[r.from, A, plan.A, r.to], ...(r.type === "move" ? [] : [[r.to, B, plan.B, r.from]])]) {
         const prev = rosterOf(addMonths(r.month, -1), uid) || {};
-        await recordExtended(uid, newStretches({ ...prev, ...bef }, { ...prev, ...aft }, r.month), (r.type === "swap" ? "After swapping with " : "After covering for ") + docName(other), false);
+        await recordExtended(uid, newStretches({ ...prev, ...bef }, { ...prev, ...aft }, r.month), r.type === "move" ? why : why + docName(other), true);
       }
-    }, "Accepted. Both rosters are updated.");
-    if (ok && !app.sample) waSend(win, r.from, answerText({ ...r, status: "accepted" })); else waAbort(win);
+    }, "Approved. The roster is updated.");
+    if (ok && !app.sample) waSend(win, r.from, answerText({ ...r, status: "approved (MSA)" })); else waAbort(win);
+  },
+  async "msa-reject"(b) {
+    const r = pendingList().find(x => x.id === b.dataset.id); if (!r || !app.canEdit) return;
+    const reason = prompt("Reason (optional, the doctor will see it):", "");
+    if (reason === null) return;
+    const win = waWindow();
+    const ok = await guarded(() => store.updateRequest(r.id, { status: "rejected", reason: String(reason).slice(0, 200), decidedAt: Date.now(), decidedBy: app.uid }), "Not approved. Nothing on the roster changed.");
+    if (ok && !app.sample) waSend(win, r.from, answerText({ ...r, status: "not approved (MSA)" }) + (reason ? " Reason: " + reason : "")); else waAbort(win);
   },
   async decline(b) {
     const id = b.dataset.id, r = [...pendingList(), ...state.requests].find(x => x.id === id);
@@ -3623,6 +4078,7 @@ const actions = {
 };
 async function saveRosterNow(id, month, need, reason, approved, win) {
   const k = draftKey(month, id), d = state.drafts[k]; if (!d) { waAbort(win); return false; }
+  if (!app.canEdit && id === app.uid && rosterLocked(month, id)) { waAbort(win); toast("Your roster was set by the MSA office. Ask for changes under Swaps & changes."); return false; }
   const before = rosterOf(month, id), first = !before, diff = diffShifts(before || {}, d.shifts);
   const ok = await guarded(async () => {
     await store.saveRoster(month, id, d.shifts);
@@ -3656,7 +4112,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const fn = actions[b.dataset.act]; if (fn) { e.preventDefault(); fn(b, e); }
 });
-const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
+const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
 document.addEventListener("input", e => {
   if (e.target.dataset && e.target.dataset.abField) { const [id, k] = e.target.dataset.abField.split("|"), a = state.absences[id] || {}; (state.abClose[id] ||= { leave: "none", days: a.type === "absent" ? "1" : "0.5", note: "" })[k] = e.target.value; if (k !== "note") render(); return; }
   if (e.target.dataset && e.target.dataset.cp !== undefined) { (state.cpEdits ||= {})[e.target.dataset.cp] = e.target.value; return; }
@@ -3692,6 +4148,7 @@ document.addEventListener("change", async e => {
   if (el.id === "cp-file") { if (el.files && el.files[0]) { try { const f = el.files[0]; state.cpParsed = cpPreview(parsePhoneRows(/\.(md|txt)$/i.test(f.name) ? pastedRows((await f.text()).split(/\r?\n/).filter(l => l.trim().startsWith("|")).join("\n")) : await fileRows(f))); if (!state.cpParsed.length) { state.cpParsed = null; toast("No names with numbers found in that file.", "bad"); } } catch (err) { toast("Couldn't read the file: " + (err.message || "unknown error"), "bad"); } render(); } return; }
   if (el.id === "opd-file") { if (el.files && el.files[0]) await readOpdFile(el.files[0]); return; }
   if (el.id === "dept-file") { if (el.files && el.files[0]) await readDeptFile(el.files[0]); return; }
+  if (el.id === "wb-file") { if (el.files && el.files[0]) await readRosterWorkbook(el.files[0]); el.value = ""; return; }
   const path = el.dataset && el.dataset.bind; if (!path) return;
   setBind(path, el.type === "checkbox" ? el.checked : el.value);
   if (path === "form.colleague") state.form.take = "";
@@ -3935,11 +4392,11 @@ function renderSwapPopup(inApp) {
   if (ext.length && !document.body.classList.contains("welcoming") && !state.profileOpen) return renderExtPopup(el, ext);
   const cov = inApp ? coverPrompts().filter(x => !seenSet().has(x.seen)) : [], refused = inApp ? coverRefusals().filter(x => !seenSet().has(x.seen)) : [];
   if ((cov.length || refused.length) && !document.body.classList.contains("welcoming") && !state.profileOpen) return renderCoverPopup(el, cov, refused);
-  const waiting = inApp ? pendingForMe() : [];
+  const waiting = inApp ? popupWaiting() : [];
   if (state.tab === "changes") markSeen(waiting.map(r => r.id));
   const fresh = waiting.filter(r => !seenSet().has(r.id));
   const show = fresh.length && !document.body.classList.contains("welcoming") && !state.profileOpen;
-  const key = show ? fresh.map(r => r.id).join() + "|" + waiting.length : "";
+  const key = show ? fresh.map(r => r.id + docName(r.from) + docName(r.to)).join() + "|" + waiting.length : "";
   if (key === popupKey) return; // don't redraw (and steal focus) unless something changed
   popupKey = key;
   if (!show) { el.innerHTML = ""; return; }
@@ -3947,9 +4404,9 @@ function renderSwapPopup(inApp) {
   el.innerHTML = `<div class="pop-back" data-act="popup-later"></div>
     <div class="pop" role="alertdialog" aria-modal="true" aria-labelledby="pop-title" aria-describedby="pop-list">
       <div class="pop-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h11l-3.3-3.3 1.4-1.4L22 8l-5.9 5.7-1.4-1.4L18 9H7zm10 10H6l3.3 3.3-1.4 1.4L2 16l5.9-5.7 1.4 1.4L6 15h11z"/></svg></div>
-      <h2 id="pop-title">${n === 1 ? "A colleague is waiting for your answer" : n + " swap requests are waiting for your answer"}</h2>
-      <div class="pop-list" id="pop-list">${waiting.slice(0, 3).map(r => `<div class="pop-item"><span class="pill pending">${r.type === "swap" ? "Swap" : "Cover"}</span>${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}</div>`).join("")}${n > 3 ? `<p class="small muted">…and ${n - 3} more</p>` : ""}</div>
-      <p class="small muted">Nothing changes on either roster until you accept.</p>
+      <h2 id="pop-title">${app.canEdit && !app.sample ? (n === 1 ? "A duty change needs your approval" : n + " duty changes need your approval") : n === 1 ? "A colleague is waiting for your answer" : n + " swap requests are waiting for your answer"}</h2>
+      <div class="pop-list" id="pop-list">${waiting.slice(0, 3).map(r => `<div class="pop-item"><span class="pill pending">${r.type === "swap" ? "Swap" : r.type === "cover" ? "Cover" : "Move"}</span>${reqVisual(r)}${r.note ? `<p class="small muted">“${esc(r.note)}”</p>` : ""}</div>`).join("")}${n > 3 ? `<p class="small muted">…and ${n - 3} more</p>` : ""}</div>
+      <p class="small muted">${app.canEdit && !app.sample ? "Both doctors have agreed. Rosters change only when you approve." : "Nothing changes until you agree and the MSA approves."}</p>
       <div class="btns"><button class="btn primary" data-act="popup-review" id="popup-review">Review now</button><button class="btn" data-act="popup-later" id="popup-later">Later</button></div>
     </div>`;
   setTimeout(() => { const b = $("#popup-review"); if (b) b.focus(); }, 30);
@@ -3971,7 +4428,7 @@ function renderCoverPopup(el, cov, refused) {
     </div>`;
 }
 function renderExtPopup(el, items) {
-  const key = "ext|" + items.map(x => x.seen).join();
+  const key = "ext|" + items.map(x => x.seen + docName(x.r.doctorId)).join();
   if (key === popupKey) return; popupKey = key;
   const coord = app.canEdit, r0 = items[0].r;
   const title = coord ? (items.length === 1 ? "Extended duty approval needed" : items.length + " extended duties need your approval")
@@ -4436,7 +4893,7 @@ function startLive() {
   }, onDbError);
 }
 function stopLive() {
-  [unsubDoctors, unsubRosters, unsubRequests, unsubContact, unsubPending, unsubPrevOwn, unsubExt, unsubCover].forEach(u => u && u()); unsubCover = null; state.cover = {};
+  [unsubDoctors, unsubRosters, unsubRequests, unsubContact, unsubPending, unsubPrevOwn, unsubExt, unsubCover, unsubMyReqs].forEach(u => u && u()); unsubCover = null; unsubMyReqs = null; state.cover = {}; state.myReqs = [];
   if (unsubStaff) unsubStaff(); unsubStaff = null; state.staff = null;
   if (unsubIncidents) unsubIncidents(); unsubIncidents = null; state.incidents = null; state.irView = null;
   stopLeaves();
@@ -4448,7 +4905,7 @@ function stopLive() {
 /* Decide what a signed-in person sees: profile setup, waiting for approval, or the roster. */
 function decidePhase() {
   const d = app.myDoc, member = app.isAdmin || (d && d.approved === true);
-  if (member) { if (app.phase !== "app") { app.phase = "app"; app.loading = true; startLive(); window.scrollTo(0, 0); } }
+  if (member) { if (app.phase !== "app") { app.phase = "app"; app.loading = true; startLive(); pushState(); window.scrollTo(0, 0); } }
   else {
     if (app.phase === "app") stopLive();
     if (!d && app.phase !== "profile") state.profile = { name: "", dept: "", designation: "", phone: "" };

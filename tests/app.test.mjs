@@ -1,7 +1,7 @@
 // App tests: runs the real page in Chromium against the Firebase emulators, with the real firestore.rules.
 //   npm run test:app   (needs: npm install, and Playwright's Chromium: npx playwright install chromium)
 // Leave: HOD approves sick leave that began in a closed month; cancelling or rejecting leave withdraws its cover requests.
-// Swaps: accepting moves the duty on both rosters in one step; two colleagues accepting the same duty at once can't both get it.
+// Swaps: the colleague agrees, then the coordinator approves and both rosters change in one step; approving two requests for the same duty at once can't give it to both.
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import http from "http"; import fs from "fs"; import path from "path";
@@ -21,7 +21,7 @@ await db0(async db => {
   await db.doc("admins/" + ID.boss).set({ role: "coordinator" });
   await db.doc("settings/contact").set({ hods: { medicine: ID.mahek } });
   const D = [[ID.boss, "Dr. Sharjeel", "MSA", "", true], [ID.mahek, "Dr Mahek", "IPD-2 (Medicine) / Dialysis", "", true], [ID.sana, "Dr. Sana Malik", "ER", "medicine"], [ID.bilal, "Dr. Bilal Ahmed", "ER", "medicine"], [ID.hina, "Dr. Hina Raza", "ER", "medicine"], [ID.rad, "Dr. Rad", "Radiology", ""]];
-  for (const [id, name, dept, hod, off] of D) await db.doc("doctors/" + id).set({ uid: id, name, dept, hod, approved: true, phone: "03001234567", ...(off ? { offRoster: true } : {}) });
+  for (const [id, name, dept, hod, off] of D) await db.doc("doctors/" + id).set({ uid: id, name, dept, hod, approved: true, phone: "03001234567", policySeen: "epc-2026-12", ...(off ? { offRoster: true } : {}) });
   const ros = async (m, id, shifts) => db.doc(`rosters/${m}_${id}`).set({ month: m, doctorId: id, shifts, away: {}, updatedBy: id });
   await ros(P, ID.sana, { [lastP]: ["M"] }); await ros(M, ID.sana, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {}); await ros(M, ID.bilal, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {});
   if (t1.slice(0, 7) !== M) { await ros(N, ID.sana, { [t1]: ["E"], [n10]: ["N"], [n12]: ["N"] }); await ros(N, ID.bilal, { [t1]: ["E"] }); } else await ros(N, ID.sana, { [n10]: ["N"], [n12]: ["N"] });
@@ -40,7 +40,7 @@ async function open(email) {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: "block" });
   await ctx.route(/open-meteo/, rt => rt.abort()); await ctx.route(/^https:\/\/wa\.me\//, rt => rt.fulfill({ body: "ok", contentType: "text/html" }));
   await ctx.route("**/firebase-config.js", rt => rt.fulfill({ body: cfg, contentType: "text/javascript" }));
-  await ctx.addInitScript(() => { try { sessionStorage.setItem("welcomed", "1"); localStorage.setItem("install-dismissed", "1"); } catch (_) {} });
+  await ctx.addInitScript(() => { try { sessionStorage.setItem("welcomed", "1"); localStorage.setItem("install-dismissed", "1"); localStorage.setItem("policy-seen", "epc-2026-12"); } catch (_) {} });
   const p = await ctx.newPage(); p.on("pageerror", e => bad(email + " page error: " + e.message)); p.on("dialog", d => d.accept());
   await p.goto("http://127.0.0.1:5199/"); await p.fill("#au-email", email); await p.fill("#au-pw", "secret123"); await p.click("#au-submit"); await p.waitForSelector("#tab-leave", { timeout: 20000 }); await p.waitForTimeout(1500);
   if (await p.isVisible('#popup [data-act="popup-later"].btn, #popup button[data-act="popup-later"]')) await p.click('#popup button[data-act="popup-later"]'); // "you have a request" pop-up
@@ -73,21 +73,32 @@ if (await until(async () => (await get("leaves/lc"))?.status === "rejected") && 
 // d: HOD count (Radiology doctor never chooses an HOD)
 await boss.click("#tab-team"); await boss.waitForTimeout(1200);
 { const t = await boss.textContent("main"); if (/doctor\(s\) haven't chosen/.test(t)) bad("Team tab still says some doctors haven't chosen: " + (t.match(/\d+ doctor\(s\) haven't chosen/) || [])[0]); else ok("Team tab: no false 'haven't chosen their HOD' count (Radiology doctor not counted)"); }
-// e: accepting a hand-over moves the duty on both rosters and closes the request, under the real rules
+// e: Hina agrees to a hand-over: nothing moves until the coordinator approves, then both rosters change in one step
 const hina = await open("hina@example.com");
 await hina.waitForFunction(() => pendingForMe().some(r => r.id === "s1"), null, { timeout: 10000 }).catch(() => bad("Hina doesn't see request s1"));
 await hina.evaluate(() => actions.accept({ dataset: { id: "s1" } }));
+if (await until(async () => (await get("requests/s1"))?.status === "agreed") && ((await get(`rosters/${N}_${ID.bilal}`)).shifts[N + "-16"] || []).includes("E")) ok("colleague agrees: the request waits for the coordinator and the roster is unchanged");
+else bad("s1 after Hina agreed: " + (await get("requests/s1"))?.status);
+await boss.waitForFunction(() => awaitingMsa().some(r => r.id === "s1"), null, { timeout: 10000 }).catch(() => bad("coordinator doesn't see s1 waiting"));
+await boss.evaluate(() => actions["msa-approve"]({ dataset: { id: "s1" } }));
 { const r = await until(async () => (await get("requests/s1"))?.status === "accepted" && get("requests/s1"));
   const a = await get(`rosters/${N}_${ID.bilal}`), b = await get(`rosters/${N}_${ID.hina}`);
-  if (r && !(a.shifts[N + "-16"] || []).includes("E") && (b?.shifts[N + "-16"] || []).includes("E")) ok("accepting a hand-over moves the duty and closes the request in one step");
+  if (r && !(a.shifts[N + "-16"] || []).includes("E") && (b?.shifts[N + "-16"] || []).includes("E") && a.locked && b.locked) ok("coordinator approves: the duty moves on both rosters, which are then locked");
   else bad("s1: request " + (await get("requests/s1"))?.status + ", Bilal " + JSON.stringify(a.shifts) + ", Hina " + JSON.stringify(b && b.shifts)); }
-// f: Hina and Sana both accept Bilal's Morning at the same moment: only one of them gets it
+// f: Hina and Sana both agree to take Bilal's Morning; approving both at the same moment gives it to only one
 await sana.waitForFunction(() => pendingForMe().some(r => r.id === "s3"), null, { timeout: 10000 }).catch(() => bad("Sana doesn't see request s3"));
-const race = id => p => p.evaluate(id => { const r = pendingForMe().find(x => x.id === id); return store.acceptRequest(r).then(x => x.error || "ok", e => "threw: " + (e.code || e.message)); }, id);
-const [h, s] = await Promise.all([race("s2")(hina), race("s3")(sana)]);
+await hina.evaluate(() => actions.accept({ dataset: { id: "s2" } })); await sana.evaluate(() => actions.accept({ dataset: { id: "s3" } }));
+await boss.waitForFunction(() => ["s2", "s3"].every(id => awaitingMsa().some(r => r.id === id)), null, { timeout: 10000 }).catch(() => bad("coordinator doesn't see s2 and s3 waiting"));
+const boss2 = await open("boss@example.com");
+await boss2.waitForFunction(() => awaitingMsa().some(r => r.id === "s3"), null, { timeout: 10000 }).catch(() => {});
+const race = id => p => p.evaluate(id => { const r = awaitingMsa().find(x => x.id === id); return store.acceptRequest(r).then(x => x.error || "ok", e => "threw: " + (e.code || e.message)); }, id);
+const [h, s] = await Promise.all([race("s2")(boss), race("s3")(boss2)]);
 { const a = await get(`rosters/${N}_${ID.bilal}`), b = await get(`rosters/${N}_${ID.hina}`), c = await get(`rosters/${N}_${ID.sana}`);
   const has = d => ((d && d.shifts[N + "-15"]) || []).includes("M"), holders = [has(b), has(c)].filter(Boolean).length;
   const st = [(await get("requests/s2")).status, (await get("requests/s3")).status].sort().join(",");
-  if (!has(a) && holders === 1 && st === "accepted,failed") ok("two colleagues accepting the same duty at once: exactly one gets it, the other request fails");
-  else bad(`race: Hina ${h}, Sana ${s}; Bilal has it ${has(a)}, ${holders} colleague(s) have it, requests ${st}`); }
+  if (!has(a) && holders === 1 && st === "accepted,failed") ok("approving two requests for the same duty at once: exactly one goes through, the other fails");
+  else bad(`race: s2 ${h}, s3 ${s}; Bilal has it ${has(a)}, ${holders} colleague(s) have it, requests ${st}`); }
+// g: after the coordinator approved, Hina's roster for that month is locked: she can't overwrite it herself
+{ const r = await hina.evaluate(m => app.db.collection("rosters").doc(m + "_" + app.uid).set({ month: m, doctorId: app.uid, shifts: {}, away: {}, updatedBy: app.uid }).then(() => "saved", e => e.code), N);
+  if (r === "permission-denied") ok("a doctor can't overwrite a roster the coordinator locked"); else bad("locked roster: " + r); }
 console.log(errs.length ? errs.length + " FAILED" : "all passed"); await browser.close(); process.exit(errs.length ? 1 : 0);

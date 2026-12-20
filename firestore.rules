@@ -23,7 +23,8 @@ service cloud.firestore {
     function monthOpen(m) { return isAdmin() || monthNum(m) >= nowMonthNum(); }
     function validName() {
       return request.resource.data.name is string
-        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
+        && request.resource.data.name.trim().size() >= 3 && request.resource.data.name.size() <= 60
+        && request.resource.data.name.matches('.*[A-Za-z].*');
     }
 
     // Announcement banner: everyone can read it, even before signing in; only coordinators change it.
@@ -60,8 +61,10 @@ service cloud.firestore {
     // Extended duties (over 12 hours): doctors ask, coordinators approve or not.
     match /extended/{id} {
       allow read: if isAdmin() || (isMember() && resource.data.doctorId == uid());
+      // only for yourself, or a doctor whose HOD you are (allotting duties); never for someone else's account
       allow create, update: if isMember()
         && request.resource.data.doctorId is string
+        && (isAdmin() || request.resource.data.doctorId == uid() || hodOfDoctor(request.resource.data.doctorId) == uid())
         && request.resource.data.key is string
         && request.resource.data.status in ['pending', 'approved', 'rejected']
         && (isAdmin() || (request.resource.data.status == 'pending' && request.resource.data.requestedBy == uid()
@@ -107,7 +110,7 @@ service cloud.firestore {
         && request.resource.data.uid == uid()
         && request.resource.data.status == 'pending'
         && request.resource.data.group in ['gynae', 'medicine', 'surgery', 'peds', 'radiology', 'anaesthesia', 'msa']
-        && request.resource.data.type in ['casual', 'annual', 'sick', 'emergency', 'expak']
+        && request.resource.data.type in ['casual', 'annual', 'sick', 'expak', 'hajj', 'umrah', 'lwp']
         && request.resource.data.from is string && request.resource.data.to is string
         && request.resource.data.from <= request.resource.data.to
         && (request.resource.data.hodUid == '' || request.resource.data.hodUid == hodOf(request.resource.data.group))
@@ -137,14 +140,37 @@ service cloud.firestore {
         && request.resource.data.date is string
         && !('outcome' in request.resource.data)
         && (isAdmin()
+            // found late or absent on MSA rounds
+            || (isRounds() && request.resource.data.reportedRole == 'rounds' && request.resource.data.type in ['absent', 'late'])
             || (request.resource.data.group in ['gynae', 'medicine', 'surgery', 'peds']
                 && hodOf(request.resource.data.group) == uid() && request.resource.data.hodUid == uid()
                 && get(/databases/$(database)/documents/doctors/$(request.resource.data.uid)).data.get('hod', '') == request.resource.data.group));
       allow update: if isAdmin()
-        // whoever reported it can withdraw it while it's open
-        || (isMember() && resource.data.reportedBy == uid() && resource.data.status == 'open'
+        // whoever reported it can withdraw it while it's open (rounds staff can withdraw any rounds report, when a mark is corrected)
+        || (isMember() && (resource.data.reportedBy == uid() || (resource.data.get('reportedRole', '') == 'rounds' && isRounds())) && resource.data.status == 'open'
             && request.resource.data.status == 'withdrawn' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt']));
       allow delete: if isAdmin();
+    }
+    // MSA rounds: people the coordinator lists in settings/contact.rounds mark who is present at each station.
+    function isRounds() { return isAdmin() || (isMember() && uid() in get(/databases/$(database)/documents/settings/contact).data.get('rounds', [])); }
+    match /rounds/{id} {
+      allow read: if isRounds();
+      allow create, update: if isRounds() && request.resource.data.by == uid()
+        && request.resource.data.date is string && request.resource.data.shift in ['M', 'E', 'N']
+        && request.resource.data.station is string && request.resource.data.marks is map;
+      allow delete: if isAdmin();
+    }
+    // Phone-notification subscriptions: one per device, id "<uid>_<hash>". Only the coordinator lists them (api/push.js).
+    match /pushsubs/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isMember() && id.matches(uid() + '_[A-Za-z0-9]{8,64}')
+        && request.resource.data.keys().hasOnly(['uid', 'endpoint', 'p256dh', 'auth', 'at'])
+        && request.resource.data.uid == uid()
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.size() < 1000
+        && request.resource.data.endpoint.matches('https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|[a-z0-9.-]+[.]push[.]apple[.]com|[a-z0-9.-]+[.]notify[.]windows[.]com)/.*')
+        && request.resource.data.p256dh is string && request.resource.data.p256dh.size() < 200
+        && request.resource.data.auth is string && request.resource.data.auth.size() < 100;
+      allow delete: if isAdmin() || (isMember() && resource.data.uid == uid());
     }
     // Approved leave without the reason, so everyone's roster can show who is away.
     match /onleave/{id} {
@@ -187,15 +213,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Who may save a doctor's roster: the doctor, a coordinator, the doctor's HOD (allotting duties, approving leave),
-    // or a colleague accepting that doctor's swap / hand-over request in the same save (`via` names the request).
+    // Who may save a doctor's roster: a coordinator; the doctor, only while the MSA office hasn't set it (`locked`);
+    // or the doctor's HOD (allotting duties, approving leave), who can't lock or unlock it.
+    // Swaps, hand-overs and moves are applied by the coordinator once approved.
+    function lockedNow() { return resource != null && resource.data.get('locked', false) == true; }
     function rosterWriter(doctorId) {
-      return isAdmin() || doctorId == uid() || hodOfDoctor(doctorId) == uid()
-        || (request.resource.data.get('via', '') is string && request.resource.data.get('via', '') != ''
-            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.to == uid()
-            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.from == doctorId
-            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.type in ['swap', 'cover']
-            && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.via)).data.status == 'accepted');
+      return isAdmin()
+        || (doctorId == uid() && !lockedNow() && request.resource.data.get('locked', false) == false)
+        || (hodOfDoctor(doctorId) == uid() && request.resource.data.get('locked', false) == lockedNow());
     }
     match /rosters/{rosterId} {
       allow read: if isMember();
@@ -212,30 +237,31 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Swap / hand-over requests and the change log. Coordinators see everything;
+    // Swap / hand-over / move requests and the change log. Coordinators see everything;
     // a doctor can only read requests they sent or received (the change log is for coordinators).
+    // Every change needs the coordinator: pending (colleague asked) -> agreed (colleague said yes, or a move) -> accepted by a coordinator.
     match /requests/{reqId} {
       allow read: if isAdmin() || (isMember() && (resource.data.from == uid() || resource.data.to == uid()));
       allow create: if isMember()
         && request.resource.data.by == uid()
         && request.resource.data.type in ['swap', 'cover', 'move', 'edit']
-        && request.resource.data.status in ['pending', 'done']
+        && request.resource.data.status in ['pending', 'agreed', 'done']
         && request.resource.data.month is string && monthOpen(request.resource.data.month)
         && (isAdmin()
             // swaps and hand-overs are asked for, and only by the doctor giving the duty
-            || (request.resource.data.type in ['swap', 'cover'] && request.resource.data.from == uid() && request.resource.data.status == 'pending')
-            // moving your own duty happens straight away and is logged as done
-            || (request.resource.data.type == 'move' && request.resource.data.from == uid() && request.resource.data.status == 'done')
+            || (request.resource.data.type in ['swap', 'cover'] && request.resource.data.from == uid() && request.resource.data.to != uid()
+                && request.resource.data.status == 'pending')
+            // moving your own duty goes straight to the coordinator
+            || (request.resource.data.type == 'move' && request.resource.data.from == uid() && request.resource.data.status == 'agreed')
             // change-log entries: about your own roster, or a doctor whose HOD you are
             || (request.resource.data.type == 'edit' && request.resource.data.status == 'done'
                 && (request.resource.data.from == uid() || hodOfDoctor(request.resource.data.from) == uid())));
-      // Only the colleague asked can accept or decline; only the sender can cancel.
-      // Accepting a request from a closed month is blocked by the roster rule above.
-      allow update: if isMember()
-        && resource.data.status == 'pending'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'decidedBy', 'reason'])
-        && ((request.resource.data.status in ['accepted', 'declined', 'failed'] && (resource.data.to == uid() || isAdmin()))
-            || (request.resource.data.status == 'cancelled' && (resource.data.from == uid() || isAdmin())));
+      // The colleague asked agrees or declines; the sender cancels while it's waiting; only a coordinator approves
+      // (accepted), refuses (rejected) or closes it as failed.
+      allow update: if isAdmin()
+        || (isMember() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'decidedBy', 'agreedAt'])
+            && ((resource.data.status == 'pending' && resource.data.to == uid() && request.resource.data.status in ['agreed', 'declined'])
+                || (resource.data.status in ['pending', 'agreed'] && resource.data.from == uid() && request.resource.data.status == 'cancelled')));
       allow delete: if isAdmin();
     }
   }

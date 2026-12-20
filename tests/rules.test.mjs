@@ -20,6 +20,8 @@ const R = (u) => ({ month: `${M}`, doctorId: "amy", shifts: { [`${M}-03`]: ["N"]
 await t("signed-out can't read rosters", as(null).collection("rosters").get(), false);
 await t("new user creates own unapproved profile", as("neo").doc("doctors/neo").set({ uid: "neo", name: "Dr Neo", approved: false }), true);
 await t("new user can't self-approve on create", as("eve").doc("doctors/eve").set({ uid: "eve", name: "Eve", approved: true }), false);
+await t("a name without letters is refused", as("nn").doc("doctors/nn").set({ uid: "nn", name: "...", approved: false }), false);
+await t("a two-letter name is refused", as("nn").doc("doctors/nn").set({ uid: "nn", name: "Al", approved: false }), false);
 await t("can't create profile for someone else", as("eve").doc("doctors/zed").set({ uid: "zed", name: "Z", approved: false }), false);
 await t("pending can read own profile", as("pat").doc("doctors/pat").get(), true);
 await t("pending can't self-approve via update", as("pat").doc("doctors/pat").set({ approved: true }, { merge: true }), false);
@@ -144,7 +146,8 @@ await t("request create as self", as("amy").collection("requests").add({ type: "
 await t("request create pretending to be other", as("amy").collection("requests").add({ type: "cover", status: "pending", from: "ben", to: "amy", by: "amy", month: `${M}` }), false);
 await t("request create pre-accepted blocked", as("amy").collection("requests").add({ type: "swap", status: "accepted", from: "amy", to: "ben", by: "amy", month: `${M}` }), false);
 await t("sender can't accept own request", as("amy").doc("requests/r1").update({ status: "accepted", decidedAt: 1, decidedBy: "amy" }), false);
-await t("recipient accepts", as("ben").doc("requests/r1").update({ status: "accepted", decidedAt: 1, decidedBy: "ben" }), true);
+await t("recipient can't approve it themselves (MSA approves)", as("ben").doc("requests/r1").update({ status: "accepted", decidedAt: 1, decidedBy: "ben" }), false);
+await t("recipient agrees", as("ben").doc("requests/r1").update({ status: "agreed", agreedAt: 1 }), true);
 await t("can't change a decided request", as("ben").doc("requests/r1").update({ status: "declined", decidedAt: 2, decidedBy: "ben" }), false);
 await t("recipient can't edit other fields", as("ben").doc("requests/r2").update({ status: "declined", from: "ben" }), false);
 await t("recipient can't cancel", as("ben").doc("requests/r2").update({ status: "cancelled", decidedAt: 1, decidedBy: "ben" }), false);
@@ -178,7 +181,40 @@ const RV = (doc, by, via) => ({ month: `${M}`, doctorId: doc, shifts: { [`${M}-0
 { const db = as("ben"), b = db.batch();
   b.update(db.doc("requests/r3"), { status: "accepted", decidedAt: 1, decidedBy: "ben" });
   b.set(db.doc(`rosters/${M}_amy`), RV("amy", "ben", "r3")); b.set(db.doc(`rosters/${M}_ben`), RV("ben", "ben", "r3"));
-  await t("colleague accepts: both rosters and the request saved in one step", b.commit(), true); }
+  await t("colleague can no longer change both rosters (needs the MSA)", b.commit(), false); }
+await t("colleague agrees to r3", as("ben").doc("requests/r3").update({ status: "agreed", agreedAt: 1 }), true);
+{ const db = as("boss"), b = db.batch();
+  b.update(db.doc("requests/r3"), { status: "accepted", decidedAt: 1, decidedBy: "boss" });
+  b.set(db.doc(`rosters/${M}_amy`), { ...RV("amy", "boss"), locked: true }); b.set(db.doc(`rosters/${M}_ben`), { ...RV("ben", "boss"), locked: true });
+  await t("coordinator approves: both rosters and the request saved in one step", b.commit(), true); }
+await t("doctor can't edit a roster the MSA locked", as("amy").doc(`rosters/${M}_amy`).set(RV("amy", "amy")), false);
+await t("doctor can't unlock their own roster", as("amy").doc(`rosters/${M}_amy`).set({ ...RV("amy", "amy"), locked: false }), false);
+await t("doctor can't lock their own roster", as("dan").doc(`rosters/${M}_dan`).set({ ...RV("dan", "dan"), locked: true }), false);
+await t("doctor edits their own unlocked roster", as("dan").doc(`rosters/${M}_dan`).set(RV("dan", "dan")), true);
+await t("HOD edits a locked roster but keeps it locked", as("ben").doc(`rosters/${M}_amy`).set({ ...RV("amy", "ben"), locked: true }), true);
+await t("HOD can't unlock it", as("ben").doc(`rosters/${M}_amy`).set({ ...RV("amy", "ben"), locked: false }), false);
+await t("a move goes straight to the MSA", as("amy").collection("requests").add({ type: "move", status: "agreed", from: "amy", by: "amy", month: `${M}` }), true);
+await t("a swap can't skip the colleague", as("amy").collection("requests").add({ type: "swap", status: "agreed", from: "amy", to: "ben", by: "amy", month: `${M}` }), false);
+// ---- extended duties: only for yourself, your team (HOD) or by the coordinator ----
+await t("doctor can't approve an extended record for someone else", as("carl").doc(`extended/${M}_amy`).set({ doctorId: "amy", month: `${M}`, approved: true }), false);
+// ---- MSA rounds ----
+await env.withSecurityRulesDisabled(async c => { await c.firestore().doc("settings/contact").set({ rounds: ["carl"] }, { merge: true }); });
+const RD = by => ({ date: `${M}-05`, shift: "M", station: "ER", marks: { amy: "absent" }, reports: {}, note: "", by, byName: "x", at: 1 });
+await t("rounds staff save a station's attendance", as("carl").doc(`rounds/${M}-05_M_ER`).set(RD("carl")), true);
+await t("other doctors can't save rounds", as("dan").doc(`rounds/${M}-05_M_ER`).set(RD("dan")), false);
+await t("other doctors can't read rounds", as("dan").doc(`rounds/${M}-05_M_ER`).get(), false);
+await t("rounds staff report someone absent", as("carl").doc("absences/rd1").set(AB("carl", { reportedRole: "rounds" })), true);
+await t("rounds staff can't report other kinds", as("carl").doc("absences/rd2").set(AB("carl", { reportedRole: "rounds", type: "nohandover" })), false);
+await t("other doctors can't pretend to be rounds staff", as("dan").doc("absences/rd3").set(AB("dan", { reportedRole: "rounds", hodUid: "" })), false);
+await t("rounds staff correct a mark (withdraw the report)", as("carl").doc("absences/rd1").update({ status: "withdrawn", closedAt: 2 }), true);
+// ---- phone notifications ----
+const PS = u => ({ uid: u, endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: "k", auth: "a", at: 1 });
+await t("doctor saves their device for notifications", as("dan").doc("pushsubs/dan_0123456789ab").set(PS("dan")), true);
+await t("can't save a device under someone else's name", as("dan").doc("pushsubs/amy_0123456789ab").set(PS("amy")), false);
+await t("only real push services are accepted", as("dan").doc("pushsubs/dan_aaaaaaaaaaaa").set({ ...PS("dan"), endpoint: "https://evil.example.com/x" }), false);
+await t("doctors can't list devices", as("dan").collection("pushsubs").get(), false);
+await t("coordinator lists devices", as("boss").collection("pushsubs").get(), true);
+await t("doctor removes their device", as("dan").doc("pushsubs/dan_0123456789ab").delete(), true);
 await t("can't save a colleague's roster against a request still waiting", as("carl").doc(`rosters/${M}_amy`).set(RV("amy", "carl", "r4")), false);
 await t("can't use a request meant for someone else", as("carl").doc(`rosters/${M}_amy`).set(RV("amy", "carl", "r3")), false);
 await t("HOD saves a team member's roster (allotting a duty)", as("ben").doc(`rosters/${M}_dan`).set(RV("dan", "ben")), true);

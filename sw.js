@@ -1,6 +1,6 @@
 // Eastridge Roster service worker: keeps the app's own files on the phone so it opens instantly and
 // still shows the last-loaded roster without Wi-Fi. Roster data itself is cached by Firestore, not here.
-const VERSION = "2026-12-12-6";
+const VERSION = "2026-12-12-7";
 const CACHE = "eastridge-" + VERSION;
 const CORE = [
   "/", "/firebase-config.js", "/manifest.webmanifest",
@@ -55,4 +55,22 @@ self.addEventListener("fetch", event => {
     event.respondWith(cacheFirst(req)); // versioned library and font files never change
   }
   // Everything else (Firebase sign-in and database traffic) goes straight to the network.
+});
+
+// Phone notifications sent by the coordinator (api/push.js). The message arrives encrypted inside the push.
+self.addEventListener("push", event => {
+  let m = {};
+  try { m = event.data ? event.data.json() : {}; } catch (e) { m = { body: event.data ? event.data.text() : "" }; }
+  event.waitUntil(self.registration.showNotification(m.title || "Eastridge rosters", {
+    body: m.body || "Open the app for details.", icon: "/assets/icon-192.png", badge: "/assets/favicon.png",
+    tag: m.tag || "msa", data: { url: m.url || "/" },
+  }));
+});
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/", location.origin).href;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(location.origin));
+    return open ? open.focus() : self.clients.openWindow(url);
+  }));
 });
