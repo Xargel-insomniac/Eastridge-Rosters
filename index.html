@@ -1836,8 +1836,8 @@ function render() {
   const inApp = app.sample || app.phase === "app";
   if (inApp && state.tab === "changes") ensureLog();
   if (inApp && !app.sample && (state.tab === "incident" || app.isAdmin)) ensureIncidents();
-  const wp = $("#wa-prompt"); if (wp) { const html = renderPolicyPrompt() || renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
-  renderSwapPopup(inApp && !policyDue() && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
+  const wp = $("#wa-prompt"); if (wp) { const html = renderPolicyPrompt() || renderPushGate() || renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
+  renderSwapPopup(inApp && !policyDue() && !pushDue() && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
   const large = !inApp || state.tab === "board";
   $("#masthead").classList.toggle("compact", !large);
   { const ann = $("#announce"), home = large ? $("#hero-copy") : $("#ann-slot"); if (ann.parentNode !== home) { home.insertBefore(ann, home.firstChild); annMeasure(); } }
@@ -1878,15 +1878,35 @@ const VAPID_PUBLIC = "BCIGcIeYCWVTwPN9ZqPfk7IPG9r9U7f5OyY1gICp0WlRt4zTGlTLq1d-pW
 const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const iosNeedsHome = () => /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone;
 async function pushSubDoc(sub) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint))); return app.uid + "_" + [...h.slice(0, 12)].map(b => b.toString(16).padStart(2, "0")).join(""); }
-async function pushState() { // remembers whether this device is subscribed, for the button label
-  if (!pushOk() || app.sample) return;
-  try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); const on = !!sub && Notification.permission === "granted"; if (on !== app.pushOn) { app.pushOn = on; render(); } } catch (_) {}
+async function pushState() { // is this device subscribed? (the app is locked until it is) Re-saves the subscription once per visit.
+  if (app.sample) return;
+  let on = false;
+  if (pushOk()) try {
+    const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+    on = !!sub && Notification.permission === "granted";
+    if (on && !app.pushSaved && app.db && app.uid) { app.pushSaved = true; const j = sub.toJSON(); app.db.collection("pushsubs").doc(await pushSubDoc(sub)).set({ uid: app.uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, at: Date.now() }).catch(() => { app.pushSaved = false; }); }
+  } catch (_) {}
+  const changed = on !== app.pushOn || !app.pushChecked; app.pushOn = on; app.pushChecked = true; if (changed) render();
+}
+// Notifications are required: until this device is subscribed, a screen covers the app (the coordinator can skip it for the visit).
+const pushDue = () => !app.sample && app.phase === "app" && !!app.uid && app.pushChecked && !app.pushOn && !state.pushSkip && !mustCompleteProfile() && !document.body.classList.contains("welcoming");
+function renderPushGate() {
+  if (!pushDue()) return "";
+  const ok = pushOk(), denied = ok && Notification.permission === "denied", ios = iosNeedsHome();
+  const text = !ok ? (ios ? `<p>On iPhone, notifications only work from the Home Screen app:</p><ol class="small"><li>Tap the Share button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Open Eastridge from your Home Screen and turn notifications on.</li></ol>`
+      : `<p>This browser can't receive notifications. Open the app in <b>Chrome</b> (Android or computer) or <b>Safari</b> (iPhone). If you opened it from WhatsApp, use the menu to open it in your browser.</p>`)
+    : denied ? `<p>Notifications are blocked for this site. Tap the lock or settings icon next to the web address, choose <b>Notifications → Allow</b>, then tap <b>Check again</b>.</p>`
+    : `<p>The MSA office sends urgent duty news (shortages, roster changes, approvals) as phone notifications. Turn them on to use the app.</p>`;
+  return `<div class="pop-back"></div><div class="pop push-gate" role="alertdialog" aria-modal="true" aria-labelledby="pg-title">
+    <div class="pop-icon ok-icon" aria-hidden="true">${ic("bell", 24)}</div><h2 id="pg-title">Turn on notifications to continue</h2>${text}
+    <div class="btns">${ok && !denied ? `<button class="btn primary" data-act="push-on" id="pg-on" ${app.busy ? "disabled" : ""}>${ic("bell", 15)} Turn on notifications</button>` : `<button class="btn primary" data-act="push-check" id="pg-check">Check again</button>`}
+      ${app.isAdmin ? `<button class="btn" data-act="push-skip" id="pg-skip">Not now</button>` : ""}<button class="btn ghost" data-act="signout" id="pg-out">Sign out</button></div></div>`;
 }
 function pushButton(primary) {
   if (app.sample || !app.uid) return "";
   if (!pushOk()) return iosNeedsHome() ? `<p class="muted small" id="push-ios">To get phone notifications on iPhone, tap Share, then Add to Home Screen, and open the app from there.</p>` : "";
   if (Notification.permission === "denied") return `<p class="muted small" id="push-denied">Notifications are blocked for this site. Allow them in your browser's site settings to get MSA alerts.</p>`;
-  return app.pushOn ? `<button class="btn ghost" data-act="push-off" id="push-off" ${app.busy ? "disabled" : ""}>${ic("bell", 15)} Notifications on · turn off</button>`
+  return app.pushOn ? (app.isAdmin ? `<button class="btn ghost" data-act="push-off" id="push-off" ${app.busy ? "disabled" : ""}>${ic("bell", 15)} Notifications on · turn off</button>` : `<span class="pill done" id="push-is-on">${ic("bell", 12)} Notifications on</span>`)
     : `<button class="btn ${primary ? "primary" : ""}" data-act="push-on" id="push-on" ${app.busy ? "disabled" : ""}>${ic("bell", 15)} Turn on notifications</button>`;
 }
 function renderPushForm() {
@@ -3861,6 +3881,8 @@ const actions = {
       app.pushOn = true;
     }, "Notifications are on for this device.");
   },
+  async "push-check"() { await pushState(); if (!app.pushOn) toast("Notifications are still off on this device.", true); },
+  "push-skip"() { state.pushSkip = true; render(); },
   async "push-off"() {
     await guarded(async () => {
       const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
@@ -4461,6 +4483,7 @@ window.addEventListener("appinstalled", () => { installEvent = null; toast("Inst
 window.addEventListener("online", () => { if (!cacheTimer) { app.offline = false; render(); } });
 window.addEventListener("offline", () => { app.offline = true; render(); });
 app.offline = typeof navigator.onLine === "boolean" ? !navigator.onLine : false;
+document.addEventListener("visibilitychange", () => { if (!document.hidden && app.phase === "app") pushState(); }); // back from the browser's settings
 if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
