@@ -627,6 +627,7 @@ a.btn.wa { color: #128c4b; }
 .roll-row .av { width: 34px; height: 34px; margin: 0; font-size: .78rem; }
 .roll-n { width: 18px; text-align: right; }
 .roll-main { display: grid; flex: 1 1 180px; min-width: 0; }
+.dept-edit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .dept-edit select { max-width: 100%; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; font-size: .85rem; }
 .chip-x { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; cursor: pointer; padding: 0 2px; }
 /* MSA rounds */
 .ck-tiles.rd-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -2851,9 +2852,14 @@ function renderRoundsStaff() {
     <div class="row"><div class="field"><label for="rounds-pick">Add a person</label><select id="rounds-pick" data-bind="roundsPick"><option value="">Choose</option>${all.filter(d => !on.includes(d.uid)).map(d => `<option value="${esc(d.uid)}" ${state.roundsPick === d.uid ? "selected" : ""}>${esc(d.name)} · ${esc(d.dept || "")}</option>`).join("")}</select></div></div>
     <div class="btns"><button class="btn" data-act="rounds-add" id="rounds-add" ${app.busy || !state.roundsPick ? "disabled" : ""}>Give rounds access</button></div></section>`;
 }
+// The coordinator can move anyone to another department without them signing in.
+function deptPicker(d) {
+  const cur = (state.deptEdit || {})[d.uid] ?? (d.dept || ""), opts = DEPARTMENTS.includes(d.dept || "") || !d.dept ? DEPARTMENTS : [d.dept, ...DEPARTMENTS];
+  return `<span class="dept-edit"><select data-bind="deptEdit.${esc(d.uid)}" id="dept-${esc(d.uid)}" aria-label="Department for ${esc(d.name || "this person")}">${d.dept ? "" : `<option value="">Choose department</option>`}${opts.map(x => `<option value="${esc(x)}" ${cur === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>${cur && cur !== (d.dept || "") ? `<button class="btn primary" data-act="dept-set" data-id="${esc(d.uid)}" id="dept-save-${esc(d.uid)}" ${app.busy ? "disabled" : ""}>Save department</button>` : ""}</span>`;
+}
 function renderTeam() {
   const pend = pendingDoctors(), ok = sortedDoctors(), dis = app.busy ? "disabled" : "";
-  const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b><span class="muted small">${d.designation ? esc(d.designation) + " · " : ""}${esc(d.dept || "No department")}</span>${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}${esc(d.phone || "")}</span>` : ""}</div><div class="btns">${btns}</div></div>`;
+  const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b><span class="muted small">${d.designation ? esc(d.designation) + " · " : ""}${esc(d.dept || "No department")}</span>${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}${esc(d.phone || "")}</span>` : ""}${deptPicker(d)}</div><div class="btns">${btns}</div></div>`;
   const st = state.staff ? staffStatus() : null, tile = (to, n, label, cls) => `<button class="tile ${cls || ""}" data-act="jump" data-to="${to}"><b>${n}</b><span>${label}</span></button>`;
   return `<div class="ck-tiles">${tile("team-wait", pend.length + changeRequests().length, "waiting for your approval", pend.length + changeRequests().length ? "wn" : "good")}${tile("team-roster", ok.length, "on the duty roster")}${tile("team-off", offRosterStaff().length, "not on the duty roster")}${st && st.length ? tile("staff-panel", st.filter(x => x.state === "ok").length + "/" + st.length, "expected staff registered", st.length && st.every(x => x.state === "ok") ? "good" : "") : tile("reg-list", registered().length, "registered")}</div>
   <div class="grid2">
@@ -3880,6 +3886,12 @@ const actions = {
       await app.db.collection("pushsubs").doc(await pushSubDoc(sub)).set({ uid: app.uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, at: Date.now() });
       app.pushOn = true;
     }, "Notifications are on for this device.");
+  },
+  async "dept-set"(b) {
+    const id = b.dataset.id, dept = ((state.deptEdit || {})[id] || "").trim(), d = (app.allDoctors || {})[id];
+    if (!app.isAdmin || !d || !DEPARTMENTS.includes(dept)) return;
+    const ok = await guarded(() => dbCall(() => app.db.collection("doctors").doc(id).update({ dept })), docName(id) + " is now in " + dept + ".");
+    if (ok) delete state.deptEdit[id];
   },
   async "push-check"() { await pushState(); if (!app.pushOn) toast("Notifications are still off on this device.", true); },
   "push-skip"() { state.pushSkip = true; render(); },
