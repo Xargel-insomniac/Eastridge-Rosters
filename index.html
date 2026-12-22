@@ -633,9 +633,9 @@ a.btn.wa { color: #128c4b; }
 .ck-tiles.rd-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .rd-tiles .tile { cursor: pointer; } .rd-tiles .tile small { font-size: .74rem; }
 .rd-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.rd-seg button[aria-pressed="true"].rd-present { background: var(--ok); color: #fff; }
-.rd-seg button[aria-pressed="true"].rd-late { background: var(--warn); color: #fff; }
-.rd-seg button[aria-pressed="true"].rd-absent { background: var(--bad); color: #fff; }
+.rd-seg button[aria-pressed="true"].rd-present { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.rd-seg button[aria-pressed="true"].rd-late { background: var(--warn); border-color: var(--warn); color: var(--surface); }
+.rd-seg button[aria-pressed="true"].rd-absent { background: var(--bad); border-color: var(--bad); color: var(--surface); }
 @media (max-width: 640px) { .rd-row { grid-template-columns: 1fr; } }
 /* payroll */
 .pay-months { margin-bottom: 12px; flex-wrap: wrap; }
@@ -985,6 +985,62 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .ir-step-title { margin-top: 10px; font-size: 1.1rem; }
 .ir-tiles .tile { cursor: pointer; }
 .item.irs-new { border-left-color: var(--warn); } .item.irs-review, .item.irs-qa { border-left-color: var(--accent); } .item.irs-closed { border-left-color: var(--ok); }
+/* ---------- Visual pass: even spacing, whole tab bar visible, tidier cards ---------- */
+#main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#main > * { margin-block: 0; }
+.panel { border-radius: 18px; }
+.grid2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.pill { white-space: nowrap; }
+@media (min-width: 641px) { /* nine or more tabs: icon over a short label, so every tab fits */
+  .tabs { padding: 5px; border-radius: 16px; } .tab { border-radius: 11px; }
+  #bar .tabs { width: 100%; } .tab { flex: 1 0 auto; justify-content: center; }
+  .tabs:has(.tab:nth-child(9)) .tab { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; padding: 8px 2px 7px; font-size: .8rem; position: relative; }
+  .tabs:has(.tab:nth-child(9)) .tl { display: none; } .tabs:has(.tab:nth-child(9)) .ts { display: block; }
+  .tabs:has(.tab:nth-child(9)) .tab-ic .ic { width: 20px; height: 20px; }
+  .tabs:has(.tab:nth-child(9)) .tab-ic .count { position: absolute; top: 3px; left: calc(50% + 6px); right: auto; min-width: 17px; height: 17px; font-size: .66rem; box-shadow: 0 0 0 2px var(--sunk); }
+  .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+  .tab:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--surface) 65%, transparent); color: var(--ink); }
+}
+/* file pickers */
+input[type="file"] { width: 100%; padding: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--accent-soft) 40%, transparent); color: var(--muted); font: inherit; font-size: .88rem; cursor: pointer; }
+input[type="file"]:hover { border-color: var(--accent); } input[type="file"]:disabled { opacity: .5; cursor: not-allowed; }
+input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+/* fold-out headings get a chevron instead of the browser's triangle */
+#main details:not(.cs-group) > summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+#main details:not(.cs-group) > summary::-webkit-details-marker { display: none; }
+#main details:not(.cs-group) > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .18s; }
+#main details[open]:not(.cs-group) > summary::before { transform: rotate(45deg); }
+/* number tiles */
+.ck-tiles .tile { align-content: start; } .ck-tiles .tile b { margin-bottom: 4px; }
+.ck-tiles .tile.quiet { background: transparent; border-style: dashed; } .ck-tiles .tile.quiet b { color: var(--muted); opacity: .6; }
+@media (max-width: 640px) { .ck-tiles.rd-tiles { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .grid2 > .panel:has(#file-in) { grid-row: span 2; } } /* the shorter cards stack beside the upload */
+/* people */
+.item.person { align-content: start; } .item.person > .av { align-self: start; }
+.item.person .btns { display: flex; flex-wrap: wrap; gap: 8px; align-self: end; }
+.item.person .btns .btn { flex: 1 1 auto; justify-content: center; padding: 7px 8px; font-size: .82rem; }
+.dept-edit { margin-top: 8px; } .dept-edit select, .dept-edit .btn { width: 100%; justify-content: center; }
+/* nominal roll */
+.roll-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.roll-side a.chip-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; font-size: .82rem; font-weight: 600; color: var(--accent); text-decoration: none; font-variant-numeric: tabular-nums; }
+.roll-side a.chip-btn:hover { border-color: var(--accent); }
+.roll-g h3 { margin-top: 0; } .roll-g + .roll-g { margin-top: 6px; }
+.roll-g.none { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .roll-g.none h3 { margin: 0; flex-wrap: wrap; } .roll-g.none p { white-space: nowrap; }
+/* payroll */
+.pay-months { margin: 0; } .mini.pay th { white-space: normal; vertical-align: bottom; } .mini.pay .nil { color: var(--muted); opacity: .55; } .mini.pay tr:last-child td { border-bottom: 0; }
+.panel > .bar > h2.has-ic { margin: 0; }
+@media (max-width: 640px) {
+  .roll-row { display: grid; grid-template-columns: 16px 36px minmax(0, 1fr); } .roll-side { grid-column: 3; }
+  .pay-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .pay-months button { padding-inline: 2px; white-space: nowrap; }
+  .rd-seg { display: grid; grid-template-columns: repeat(3, 1fr); } .rd-seg button { padding-block: 11px; }
+  #rd-save, #pay-xlsx, #roll-xlsx { width: 100%; justify-content: center; }
+  .tab .tab-ic { padding-inline: 0; width: min(100%, 53px); display: grid; place-items: center; } /* seven tabs also fit a 360px phone */
+  /* payroll: one card per doctor, only the lines that have something in them */
+  .mini.pay, .mini.pay tbody { display: block; } .mini.pay thead, .mini.pay .nil { display: none; }
+  .mini.pay tr { display: block; padding: 12px 0; } .mini.pay tr + tr { border-top: 1px solid var(--line); }
+  .mini.pay td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; white-space: normal; text-align: right; } .mini.pay td:first-child { display: block; text-align: left; font-size: .95rem; }
+  .mini.pay td[data-l]::before { content: attr(data-l); color: var(--muted); text-align: left; }
+}
 </style>
 </head>
 <body>
@@ -1846,6 +1902,7 @@ function render() {
   $("#banner").innerHTML = renderBanner();
   $("#bar").hidden = !inApp || mustCompleteProfile() || needHodChoice();
   $("#month-label").textContent = monthLabel(state.month);
+  $("#bar .month").hidden = ["consultants", "incident", "team", "roll", "rounds", "payroll"].includes(state.tab); // these pages don't depend on the month
   { const vs = $("#view-seg"), html = inApp && !app.loading && state.tab === "board" && !mustCompleteProfile() ? renderViewSeg() : ""; if (vs.dataset.html !== html) { vs.dataset.html = html; vs.innerHTML = html; } }
   $("#tabs").innerHTML = inApp ? renderTabs() : "";
   { const pt = $("#page-title"), tb = document.getElementById("tab-" + state.tab); pt.hidden = large || !tb; pt.textContent = tb ? tb.getAttribute("aria-label") : ""; }
@@ -2333,7 +2390,7 @@ function renderLeave() {
     <div class="btns"><button class="btn primary" type="button" data-act="lv-submit" id="lv-submit" ${app.busy ? "disabled" : ""}>Apply for leave</button><button class="btn ghost" type="button" data-act="lv-form-close" id="lv-close">Cancel</button></div>
   </form>`) : !app.isAdmin && !groups.length ? `<section class="panel"><h2>Leave</h2><p class="muted">${LEAVE_OUT.includes((app.myDoc || {}).dept) ? "Leave management for your department is coming soon." : "You're not on the duty roster, so there's nothing to apply for here."}</p></section>` : ""}
   ${team.length && (app.isAdmin || groups.length) ? renderBalanceTable(team, thisYear(), app.isAdmin ? "Leave balances" : "Your team's leave balances") : ""}
-  ${canApplyLeave() ? `<section class="panel" id="lv-mine"><h2>My leave</h2>${mine.length ? `<div class="lv-list">${mine.map(l => leaveCard(l, "mine")).join("")}</div>` : `<div class="empty sm" data-icon="roster"><p>No leave requests yet. Requests you send appear here with their status.</p></div>`}</section>` : ""}
+  ${canApplyLeave() ? `<section class="panel" id="lv-mine" style="grid-column:1/-1"><h2>My leave</h2>${mine.length ? `<div class="lv-list">${mine.map(l => leaveCard(l, "mine")).join("")}</div>` : `<div class="empty sm" data-icon="roster"><p>No leave requests yet. Requests you send appear here with their status.</p></div>`}</section>` : ""}
   </div>`;
 }
 function leaveCard(l, role) {
@@ -2411,9 +2468,10 @@ const HEAD_ICONS = [["On duty now", "clock"], ["Waiting for your answer", "inbox
   ["Extended duties", "clock"], ["Uncovered shifts", "alert"], ["Rosters not uploaded", "upload"], ["Your roster", "roster"], ["Upload from a file", "upload"], ["Upload a department rota", "upload"],
   ["Can't upload", "phone"], ["Add my duties", "roster"], ["Add these duties", "roster"], ["Incident report", "alert"], ["Report an incident online", "file"], ["My incident reports", "inbox"], ["All incident reports", "inbox"],
   ["Expected staff", "team"], ["Heads of department", "team"], ["Leave requests", "inbox"], ["Apply for leave", "leave"], ["My leave", "leave"], ["Who is your Head", "team"], ["Name and number changes", "user"], ["Waiting for approval", "team"], ["On the duty roster", "team"], ["Staff not on the duty roster", "team"],
+  ["Waiting for your approval", "checks"], ["All departments in one Excel", "upload"], ["Absence reports", "alert"], ["Leave balances", "leave"], ["Nominal roll", "list"], ["PayRoll", "wallet"], ["Choose a station", "clipboard"], ["MSA rounds staff", "clipboard"], ["Send a phone notification", "bell"],
   ["Announcement banner", "megaphone"], ["Rota by WhatsApp", "phone"], ["Station cover groups", "layers"], ["Consultants", "steth"], ["Edit your profile", "user"], ["Complete your profile", "user"], ["Set up your doctor profile", "user"]];
 function decorate(root) {
-  root.querySelectorAll(".panel > h2:first-child, form.panel > h2:first-child").forEach(h => {
+  root.querySelectorAll(".panel > h2:first-child, .panel > .bar:first-child > h2:first-child").forEach(h => {
     if (h.querySelector(".h-ic")) return;
     const t = h.textContent.trim(), m = HEAD_ICONS.find(([k]) => t.startsWith(k)); if (!m) return;
     h.insertAdjacentHTML("afterbegin", `<span class="h-ic">${ic(m[1], 18)}</span>`); h.classList.add("has-ic");
@@ -2766,10 +2824,10 @@ function renderRoll() {
   return `<div class="ck-tiles roll-tiles">${groups.slice(0, 6).map(g => `<button class="tile" data-act="roll-g" data-g="${esc(g.label)}" aria-pressed="${sel === g.label}"><b>${g.list.length}</b><span>${esc(g.label)}</span></button>`).join("")}</div>
     <section class="panel"><div class="bar"><h2>Nominal roll · ${total} doctors</h2>${app.isAdmin ? `<button class="btn" data-act="roll-xlsx" id="roll-xlsx" ${app.busy ? "disabled" : ""}>${ic("download", 16)} Download (Excel)</button>` : ""}</div>
     <div class="field"><label for="roll-q">Find a doctor</label><input type="search" id="roll-q" data-bind="rollQ" value="${esc(state.rollQ || "")}" placeholder="Type a name"></div>
-    ${shown.filter(g => !sel || g.label === sel).map(g => `<div class="roll-g" id="roll-${esc(g.label.toLowerCase())}"><h3>${esc(g.label)} <span class="muted small">${g.dept && g.dept !== g.label ? esc(g.dept) + " · " : ""}${g.list.length}</span></h3>
+    ${shown.filter(g => !sel || g.label === sel).map(g => `<div class="roll-g${g.list.length ? "" : " none"}" id="roll-${esc(g.label.toLowerCase())}"><h3>${esc(g.label)} <span class="muted small">${g.dept && g.dept !== g.label ? esc(g.dept) + " · " : ""}${g.list.length}</span></h3>
       ${g.list.length ? `<div class="roll-list">${g.list.map((d, i) => `<div class="roll-row"><span class="roll-n muted small">${i + 1}</span>${avatar(d.uid)}<span class="roll-main"><b>${esc(d.name)}</b><span class="muted small">${esc(d.designation || "—")}${HOD_GROUPS.some(x => hodUidOf(x.key) === d.uid) ? " · HOD" : ""}${d.offRoster ? " · not on duty roster" : ""}</span></span>
-        ${waNumber(d.phone) ? `<a class="chip-btn" href="tel:${esc(d.phone.replace(/[^\d+]/g, ""))}" aria-label="Call ${esc(d.name)}">${ic("phone", 14)} ${esc(d.phone)}</a>` : `<span class="muted small">no number</span>`}
-        ${app.isAdmin ? `<span class="pill ${d.policySeen === POLICY_V ? "done" : "pending"}" title="Leave policy">${d.policySeen === POLICY_V ? "Read leave policy" : "Hasn't read policy"}</span>` : ""}</div>`).join("")}</div>` : `<p class="muted small">Nobody registered in this department yet.</p>`}</div>`).join("")}
+        <span class="roll-side">${waNumber(d.phone) ? `<a class="chip-btn" href="tel:${esc(d.phone.replace(/[^\d+]/g, ""))}" aria-label="Call ${esc(d.name)}">${ic("phone", 14)} ${esc(d.phone)}</a>` : `<span class="muted small">no number</span>`}
+        ${app.isAdmin ? `<span class="pill ${d.policySeen === POLICY_V ? "done" : "pending"}" title="Leave policy">${d.policySeen === POLICY_V ? "Policy read" : "Hasn't read policy"}</span>` : ""}</span></div>`).join("")}</div>` : `<p class="muted small">None registered yet</p>`}</div>`).join("")}
     </section>`;
 }
 /* ---------- MSA rounds: the people the coordinator picks check who is at each station ---------- */
@@ -2788,7 +2846,7 @@ function renderRounds() {
   const slot = { date: f.date, shift: f.shift }, depts = DEPARTMENTS.filter(d => !["MSA", "Radiology", "Anaesthesia"].includes(d));
   const done = (state.rounds || []).filter(r => r.shift === f.shift);
   const tile = d => { const ids = onDutyIds(slot, d) || [], r = done.find(x => x.station === d), ab = r ? Object.values(r.marks || {}).filter(v => v !== "present").length : 0;
-    return `<button class="tile ${r ? (ab ? "bad" : "good") : ids.length ? "" : "wn"}" data-act="rd-station" data-d="${esc(d)}" aria-pressed="${f.station === d}"><b>${ids.length}</b><span>${esc(d)}</span><small class="muted">${r ? (ab ? ab + " not present · " : "All present · ") + esc(r.byName || "") + " " + when(r.at).split(", ")[1] : ids.length ? "Not checked yet" : "Nobody rostered"}</small></button>`; };
+    return `<button class="tile ${r ? (ab ? "bad" : "good") : ids.length ? "" : "quiet"}" data-act="rd-station" data-d="${esc(d)}" aria-pressed="${f.station === d}"><b>${ids.length}</b><span>${esc(d)}</span><small class="muted">${r ? (ab ? ab + " not present · " : "All present · ") + esc(r.byName || "") + " " + when(r.at).split(", ")[1] : ids.length ? "Not checked yet" : "Nobody rostered"}</small></button>`; };
   let body = "";
   if (f.station) {
     const ids = onDutyIds(slot, f.station);
@@ -2801,7 +2859,7 @@ function renderRounds() {
         <div class="btns"><button class="btn primary" data-act="rd-save" id="rd-save" ${app.busy || ids.some(id => !(f.marks[id] || (prev && prev.marks && prev.marks[id]))) ? "disabled" : ""}>Save attendance for ${esc(f.station)}</button></div>
         <p class="muted small">Anyone marked late or absent is reported to the coordinator, who decides any leave or pay deduction. ${prev ? "Last saved by " + esc(prev.byName || "") + " at " + esc(when(prev.at)) + "." : ""}</p>`;
   }
-  return `<section class="panel"><h2>MSA rounds</h2>
+  return `<section class="panel"><h2>Choose a station</h2>
     <div class="row"><div class="field"><label for="rd-date">Date</label><input type="date" id="rd-date" data-bind="rd.date" value="${esc(f.date)}" max="${todayKey}"></div>
     <div class="field"><label for="rd-shift">Shift</label><select id="rd-shift" data-bind="rd.shift">${SHIFTS.map(x => `<option value="${x.code}" ${f.shift === x.code ? "selected" : ""}>${x.name} (${x.time})</option>`).join("")}</select></div></div>
     <p class="muted small">Tap a station to see who should be there on ${esc(fmtDuty(slot))}, then mark each doctor.</p>
@@ -2827,15 +2885,16 @@ function renderPayroll() {
   const ms = payMonths(), m = ms.includes(state.payM) ? state.payM : ms[2], rows = payrollRows(m);
   const unpaid = rows.reduce((n, r) => n + r.lwp + r.dedLwp, 0), open = rows.reduce((n, r) => n + r.open, 0), pend = rows.filter(r => r.pending).length;
   const paid = r => Object.entries(r.leave).filter(([t]) => !UNPAID.has(t)).map(([t, n]) => `${esc(LEAVE_TYPES[t])} ${n}`).join(", ");
-  return `<div class="seg pay-months" role="group" aria-label="Month">${ms.map(k => `<button data-act="pay-m" data-m="${k}" aria-pressed="${k === m}">${esc(monthLabel(k))}</button>`).join("")}</div>
+  const cell = (label, html) => `<td data-l="${label}"${html ? "" : ' class="nil"'}>${html || "—"}</td>`;
+  return `<div class="seg pay-months" role="group" aria-label="Month">${ms.map(k => `<button data-act="pay-m" data-m="${k}" aria-pressed="${k === m}" aria-label="${esc(monthLabel(k))}">${esc(monthLabel(k).replace(/^(\w{3})\w*/, "$1"))}</button>`).join("")}</div>
     <div class="ck-tiles"><div class="tile"><b>${rows.length}</b><span>doctors with leave or reports</span></div><div class="tile ${unpaid ? "bad" : "good"}"><b>${unpaid}</b><span>days without pay</span></div>
       <div class="tile ${open ? "wn" : "good"}"><b>${open}</b><span>absence reports not decided</span></div><div class="tile ${pend ? "wn" : ""}"><b>${pend}</b><span>with leave waiting for approval</span></div></div>
     <section class="panel"><div class="bar"><h2>PayRoll · ${esc(monthLabel(m))}</h2><button class="btn" data-act="pay-xlsx" data-m="${m}" id="pay-xlsx" ${app.busy || !rows.length ? "disabled" : ""}>${ic("download", 16)} Download for HR (Excel)</button></div>
     <p class="muted small">Approved and waiting leave, and every absence report, for ${esc(monthLabel(m))}. Decide open absence reports under Leave so the deduction is final before you send this to HR.</p>
     ${rows.length ? `<div class="boardwrap"><table class="mini pay"><thead><tr><th>Doctor</th><th>Paid leave (days)</th><th>Without pay (days)</th><th>Absent / late / early</th><th>Deducted from casual</th><th>Waiting / open</th></tr></thead><tbody>${rows.map(r => `<tr>
-      <td><b>${esc(r.name)}</b><br><span class="muted small">${esc(r.dept)}</span></td><td>${paid(r) || "—"}</td><td class="${r.lwp + r.dedLwp ? "bad-t" : ""}"><b>${r.lwp + r.dedLwp || "—"}</b>${r.dedLwp ? `<br><span class="small">${r.dedLwp} from absences</span>` : ""}</td>
-      <td>${r.abs.absent || r.abs.late || r.abs.early || r.abs.nohandover ? `${r.abs.absent} / ${r.abs.late} / ${r.abs.early + r.abs.nohandover}` : "—"}</td><td>${r.dedCasual || "—"}</td>
-      <td>${r.pending ? `<span class="pill pending">${r.pending} day${r.pending === 1 ? "" : "s"} leave waiting</span> ` : ""}${r.open ? `<span class="pill warn">${r.open} report${r.open === 1 ? "" : "s"} open</span>` : ""}${!r.pending && !r.open ? "—" : ""}</td></tr>`).join("")}</tbody></table></div>
+      <td><b>${esc(r.name)}</b><br><span class="muted small">${esc(r.dept)}</span></td>${cell("Paid leave", paid(r))}${cell("Without pay", r.lwp + r.dedLwp ? `<b class="bad-t">${r.lwp + r.dedLwp}</b>${r.dedLwp ? ` <span class="small">(${r.dedLwp} from absences)</span>` : ""}` : "")}
+      ${cell("Absent / late / early", r.abs.absent || r.abs.late || r.abs.early || r.abs.nohandover ? `${r.abs.absent} / ${r.abs.late} / ${r.abs.early + r.abs.nohandover}` : "")}${cell("Deducted from casual", r.dedCasual)}
+      ${cell("Waiting / open", (r.pending ? `<span class="pill pending">${r.pending} day${r.pending === 1 ? "" : "s"} leave waiting</span> ` : "") + (r.open ? `<span class="pill warn">${r.open} report${r.open === 1 ? "" : "s"} open</span>` : ""))}</tr>`).join("")}</tbody></table></div>
       <details><summary>Details for each doctor</summary><ul class="plain small">${rows.map(r => `<li><b>${esc(r.name)}</b>: ${r.items.map(esc).join("; ")}</li>`).join("")}</ul></details>` : `<div class="empty sm"><p>No leave or absence reports in ${esc(monthLabel(m))}.</p></div>`}</section>`;
 }
 async function payrollXlsx(m) {
@@ -2847,7 +2906,7 @@ async function payrollXlsx(m) {
 }
 function renderRoundsStaff() {
   const on = roundsStaff(), all = Object.values(app.allDoctors || {}).filter(d => d.approved === true && validDocName(d.name)).sort((a, b) => (b.dept === "MSA") - (a.dept === "MSA") || a.name.localeCompare(b.name));
-  return `<section class="panel" id="rounds-staff"><h2>MSA rounds staff</h2><p class="muted small">These people get the MSA rounds tab to mark who is present at each station. Anyone they mark late or absent is reported to you.</p>
+  return `<section class="panel" id="rounds-staff" style="grid-column:1/-1"><h2>MSA rounds staff</h2><p class="muted small">These people get the MSA rounds tab to mark who is present at each station. Anyone they mark late or absent is reported to you.</p>
     ${on.length ? `<div class="chips-row">${on.map(id => `<span class="chip">${esc(docName(id))} <button class="chip-x" data-act="rounds-del" data-id="${esc(id)}" aria-label="Remove ${esc(docName(id))}" ${app.busy ? "disabled" : ""}>×</button></span>`).join("")}</div>` : `<p class="small">Nobody yet. You (the coordinator) can always do rounds.</p>`}
     <div class="row"><div class="field"><label for="rounds-pick">Add a person</label><select id="rounds-pick" data-bind="roundsPick"><option value="">Choose</option>${all.filter(d => !on.includes(d.uid)).map(d => `<option value="${esc(d.uid)}" ${state.roundsPick === d.uid ? "selected" : ""}>${esc(d.name)} · ${esc(d.dept || "")}</option>`).join("")}</select></div></div>
     <div class="btns"><button class="btn" data-act="rounds-add" id="rounds-add" ${app.busy || !state.roundsPick ? "disabled" : ""}>Give rounds access</button></div></section>`;
@@ -2859,7 +2918,7 @@ function deptPicker(d) {
 }
 function renderTeam() {
   const pend = pendingDoctors(), ok = sortedDoctors(), dis = app.busy ? "disabled" : "";
-  const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b><span class="muted small">${d.designation ? esc(d.designation) + " · " : ""}${esc(d.dept || "No department")}</span>${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}${esc(d.phone || "")}</span>` : ""}${deptPicker(d)}</div><div class="btns">${btns}</div></div>`;
+  const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b>${d.designation ? `<span class="muted small">${esc(d.designation)}</span>` : ""}${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}<span style="white-space:nowrap">${esc(d.phone || "")}</span></span>` : ""}${deptPicker(d)}</div><div class="btns">${btns}</div></div>`;
   const st = state.staff ? staffStatus() : null, tile = (to, n, label, cls) => `<button class="tile ${cls || ""}" data-act="jump" data-to="${to}"><b>${n}</b><span>${label}</span></button>`;
   return `<div class="ck-tiles">${tile("team-wait", pend.length + changeRequests().length, "waiting for your approval", pend.length + changeRequests().length ? "wn" : "good")}${tile("team-roster", ok.length, "on the duty roster")}${tile("team-off", offRosterStaff().length, "not on the duty roster")}${st && st.length ? tile("staff-panel", st.filter(x => x.state === "ok").length + "/" + st.length, "expected staff registered", st.length && st.every(x => x.state === "ok") ? "good" : "") : tile("reg-list", registered().length, "registered")}</div>
   <div class="grid2">
@@ -3084,7 +3143,7 @@ function renderMine() {
   const locked = lockedForMe(month) || msaLock;
   const disabled = !canAct() || locked ? "disabled" : "";
   const who = id === app.uid ? "Your" : esc(docName(id)) + "'s";
-  let html = `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))">
+  let html = `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))">
   <section class="panel" style="grid-column:1/-1">
     <div class="bar">
       <div><h2>${who} roster for ${esc(monthLabel(month))}</h2>
