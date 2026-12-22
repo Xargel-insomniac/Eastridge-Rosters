@@ -1015,6 +1015,14 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
 .ck-tiles .tile.quiet { background: transparent; border-style: dashed; } .ck-tiles .tile.quiet b { color: var(--muted); opacity: .6; }
 @media (max-width: 640px) { .ck-tiles.rd-tiles { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 900px) { .grid2 > .panel:has(#file-in) { grid-row: span 2; } } /* the shorter cards stack beside the upload */
+/* one doctor's duties for the month */
+.pd-head { display: flex; align-items: center; gap: 12px; } .pd-head .av { width: 44px; height: 44px; margin: 0; font-size: .9rem; } .pd-head h2 { margin: 0; }
+.pd-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 8px; }
+.pd-d { display: grid; gap: 1px; align-content: start; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; } .pd-d > span { font-size: .84rem; font-weight: 600; } .pd-d .mono { display: block; font-size: .72rem; white-space: nowrap; }
+.pd-d.s-M { background: var(--m-bg); border-color: var(--m-line); } .pd-d.s-E { background: var(--e-bg); border-color: var(--e-line); } .pd-d.s-N { background: var(--n-bg); border-color: var(--n-line); }
+.pd-d.s-M > span { color: var(--m); } .pd-d.s-E > span { color: var(--e); } .pd-d.s-N > span { color: var(--n); }
+.pd-d.past { background: transparent; } .pd-d.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.pd-picks { display: flex; flex-wrap: wrap; gap: 8px; } .pd-picks .av { margin: 0; } .pd-picks [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 /* people */
 .item.person { align-content: start; } .item.person > .av { align-self: start; }
 .item.person .btns { display: flex; flex-wrap: wrap; gap: 8px; align-self: end; }
@@ -1877,7 +1885,7 @@ function animateIn() {
 function updateJumpToday() {
   const b = document.getElementById("jump-today"); if (!b) return;
   if (!b.innerHTML) b.innerHTML = ic("roster", 18) + "<span>Today</span>";
-  const onBoard = (app.sample || app.phase === "app") && !app.loading && state.tab === "board" && !document.body.classList.contains("welcoming");
+  const onBoard = (app.sample || app.phase === "app") && !app.loading && state.tab === "board" && !boardSearching() && !document.body.classList.contains("welcoming");
   let show = false;
   if (onBoard) {
     if (state.month !== todayKey.slice(0, 7)) show = true;
@@ -1903,7 +1911,7 @@ function render() {
   $("#bar").hidden = !inApp || mustCompleteProfile() || needHodChoice();
   $("#month-label").textContent = monthLabel(state.month);
   $("#bar .month").hidden = ["consultants", "incident", "team", "roll", "rounds", "payroll"].includes(state.tab); // these pages don't depend on the month
-  { const vs = $("#view-seg"), html = inApp && !app.loading && state.tab === "board" && !mustCompleteProfile() ? renderViewSeg() : ""; if (vs.dataset.html !== html) { vs.dataset.html = html; vs.innerHTML = html; } }
+  { const vs = $("#view-seg"), html = inApp && !app.loading && state.tab === "board" && !boardSearching() && !mustCompleteProfile() ? renderViewSeg() : ""; if (vs.dataset.html !== html) { vs.dataset.html = html; vs.innerHTML = html; } }
   $("#tabs").innerHTML = inApp ? renderTabs() : "";
   { const pt = $("#page-title"), tb = document.getElementById("tab-" + state.tab); pt.hidden = large || !tb; pt.textContent = tb ? tb.getAttribute("aria-label") : ""; }
   { const h = $("#hero-copy h1"), d = app.myDoc; h.textContent = inApp && !app.sample && d && d.name ? greeting() + ", " + shortName(d.name) : "Doctor's Duty Roster"; }
@@ -3044,6 +3052,24 @@ function renderWeek(month, cellOf) {
     <div class="wk-shifts">${shifts}</div>
   </div>`;
 }
+/* ---------- find a doctor: every duty they have this month ---------- */
+const boardSearching = () => !!normName(state.boardQ);
+function renderPersonDuties(id, month) {
+  const doc = monthDocs(month)[id], list = dutyList(onlyMonth(doc, month)), away = state.onleave.filter(x => x.uid === id && x.from.slice(0, 7) <= month && x.to.slice(0, 7) >= month);
+  return `<section class="panel pd"><div class="pd-head">${avatar(id)}<div class="p-main"><h2>${esc(docName(id))}</h2><span class="muted small">${esc([desigOf(id), deptOfId(id)].filter(Boolean).join(" · "))}</span></div></div>
+    <p class="chips-row"><span class="chip"><b>${list.length}</b> ${list.length === 1 ? "duty" : "duties"}</span><span class="chip"><b>${list.reduce((h, x) => h + SHIFT[x.shift].hours, 0)}</b> hours</span>${SHIFTS.map(s => `<span class="chip"><b>${list.filter(x => x.shift === s.code).length}</b> ${s.name.toLowerCase()}</span>`).join("")}</p>
+    ${away.length ? `<p class="small">${ic("leave", 14)} On leave: ${away.map(x => x.from === x.to ? fmtDate(x.from) : fmtDate(x.from) + " – " + fmtDate(x.to)).join(", ")}</p>` : ""}
+    ${list.length ? `<ul class="pd-list">${list.map(x => { const there = dutyDept(id, x.date, x.shift); return `<li class="pd-d s-${x.shift}${x.date < todayKey ? " past" : x.date === todayKey ? " today" : ""}"><b>${esc(fmtDate(x.date))}${x.date === todayKey ? " · today" : ""}</b><span>${SHIFT[x.shift].name} <span class="mono">${SHIFT[x.shift].time}</span></span>${deptOfId(id) && there !== deptOfId(id) ? `<small>In ${esc(there)}</small>` : ""}</li>`; }).join("")}</ul>` : `<p class="muted">${doc ? "No duties" : "No roster uploaded"} for ${esc(monthLabel(month))}${doc ? "" : " yet"}.</p>`}</section>`;
+}
+function renderBoardSearch(month) {
+  const text = state.boardQ || "", box = `<div class="field"><label for="board-q">Find a doctor's duties in ${esc(monthLabel(month))}</label><input type="search" id="board-q" data-bind="boardQ" value="${esc(text)}" placeholder="Name, number or department" autocomplete="off"></div>`;
+  if (!boardSearching()) return box;
+  const ids = allRosterIds(month).filter(id => teamMatch({ name: docName(id), dept: deptOfId(id), phone: (state.doctors[id] || {}).phone }, text)).sort((x, y) => docName(x).localeCompare(docName(y)));
+  const show = ids.includes(state.boardPick) ? [state.boardPick] : ids.length <= 3 ? ids : [];
+  return box + (!ids.length ? `<div class="empty sm" data-icon="team"><p>No doctor matches “${esc(text.trim())}”.</p></div>` : "")
+    + (ids.length > 1 && !(show.length === ids.length) ? `<div class="pd-picks" role="group" aria-label="Choose a doctor">${ids.map(id => `<button class="btn" data-act="board-pick" data-id="${esc(id)}" id="bp-${esc(id)}" aria-pressed="${state.boardPick === id}">${avatar(id)}${esc(docName(id))}</button>`).join("")}</div>` : "")
+    + show.map(id => renderPersonDuties(id, month)).join("");
+}
 function renderBoard() {
   const month = state.month, docs = monthDocs(month), a = audit(month);
   const doctors = sortedDoctors();
@@ -3053,6 +3079,7 @@ function renderBoard() {
   }
   const ids = Object.keys(docs).filter(id => !isOffRoster(id));
   const deptSel = seesAll() ? state.dept : (state.docDept || myDept() || "all");
+  if (boardSearching()) return renderBoardSearch(month);
   // Doctors can browse every department's rota, but coverage gaps and the over-12-hour marks are only shown to them for their own department.
   const showGaps = seesAll() || deptSel === myDept() || hodDepts().includes(deptSel);
   const deptOk = id => deptSel === "all" || ((state.doctors[id] && state.doctors[id].dept) || "No department") === deptSel;
@@ -3061,7 +3088,7 @@ function renderBoard() {
   const uploadedInScope = scopeIds.some(id => docs[id]);
   const flags = {}; ids.forEach(id => (flags[id] = flaggedSlots(id, month)));
   const uploaded = doctors.filter(d => docs[d.uid]).length;
-  let html = renderMyNext() + renderOnDuty() + `<section class="panel">
+  let html = renderBoardSearch(month) + renderMyNext() + renderOnDuty() + `<section class="panel">
     ${app.canEdit || app.sample ? `<div class="stats">
       <div class="stat okc"><b>${uploaded}<span class="muted" style="font-size:.9rem"> / ${doctors.length}</span></b><span>rosters uploaded</span></div>
       <button class="statlink stat ${a.gaps.filter(g => !coveredBy(g)).length ? "bad" : ""}" data-act="tab" data-tab="checks" id="st-gaps"><b>${a.gaps.filter(g => !coveredBy(g)).length}</b><span>uncovered shifts</span></button>
@@ -3572,6 +3599,7 @@ const actions = {
   "who-close"() { state.whoOpen = false; render(); },
   "more-open"() { state.moreOpen = true; render(); },
   "more-close"() { state.moreOpen = false; render(); },
+  "board-pick"(b) { state.boardPick = state.boardPick === b.dataset.id ? "" : b.dataset.id; render(); },
   jump(b) { if (state.teamQ) { state.teamQ = ""; render(); } const el = document.getElementById(b.dataset.to); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
   month(b) { state.month = addMonths(state.month, +b.dataset.d); state.upload = null; if (app.sample) { const s = buildSample(); state.rosters = s.rosters; state.requests = s.requests; } else subscribeMonth(); resetForm(); render(); },
   "goto-month"(b) { const u = state.upload; state.month = b.dataset.month; if (!app.sample) subscribeMonth(); if (u) state.upload = reparse(u); render(); },
@@ -4212,7 +4240,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const fn = actions[b.dataset.act]; if (fn) { e.preventDefault(); fn(b, e); }
 });
-const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "teamQ", "rollQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
+const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "teamQ", "rollQ", "boardQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
 document.addEventListener("input", e => {
   if (e.target.dataset && e.target.dataset.abField) { const [id, k] = e.target.dataset.abField.split("|"), a = state.absences[id] || {}; (state.abClose[id] ||= { leave: "none", days: a.type === "absent" ? "1" : "0.5", note: "" })[k] = e.target.value; if (k !== "note") render(); return; }
   if (e.target.dataset && e.target.dataset.cp !== undefined) { (state.cpEdits ||= {})[e.target.dataset.cp] = e.target.value; return; }
@@ -4223,7 +4251,8 @@ document.addEventListener("input", e => {
   if (path.startsWith("ir.")) irSaveDraft();
   if (path === "pasteText") { const b = $("#read-paste"); if (b) b.disabled = !canAct() || !el.value.trim(); }
   if (path === "deptPaste") { const b = $("#dept-read-paste"); if (b) b.disabled = app.busy || !el.value.trim(); }
-  if (["csQ", "teamQ", "rollQ"].includes(path)) render(); // search as you type
+  if (path === "boardQ") state.boardPick = "";
+  if (["csQ", "teamQ", "rollQ", "boardQ"].includes(path)) render(); // search as you type
 });
 document.addEventListener("change", async e => {
   const el = e.target;
