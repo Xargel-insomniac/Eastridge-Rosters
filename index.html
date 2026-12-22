@@ -2916,24 +2916,31 @@ function deptPicker(d) {
   const cur = (state.deptEdit || {})[d.uid] ?? (d.dept || ""), opts = DEPARTMENTS.includes(d.dept || "") || !d.dept ? DEPARTMENTS : [d.dept, ...DEPARTMENTS];
   return `<span class="dept-edit"><select data-bind="deptEdit.${esc(d.uid)}" id="dept-${esc(d.uid)}" aria-label="Department for ${esc(d.name || "this person")}">${d.dept ? "" : `<option value="">Choose department</option>`}${opts.map(x => `<option value="${esc(x)}" ${cur === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>${cur && cur !== (d.dept || "") ? `<button class="btn primary" data-act="dept-set" data-id="${esc(d.uid)}" id="dept-save-${esc(d.uid)}" ${app.busy ? "disabled" : ""}>Save department</button>` : ""}</span>`;
 }
+function teamMatch(d, text) { // name, phone number (0300… or +92300…) or the start of the department
+  const q = normName(text), num = String(text).replace(/\D/g, "").replace(/^(0092|92|0)/, "");
+  return !q || normName(d.name).includes(q) || normName(d.dept).startsWith(q) || (num.length > 2 && !/[a-z]/.test(q) && String(d.phone || "").replace(/\D/g, "").includes(num));
+}
 function renderTeam() {
-  const pend = pendingDoctors(), ok = sortedDoctors(), dis = app.busy ? "disabled" : "";
+  const text = state.teamQ || "", q = !!normName(text), hit = d => teamMatch(d, text), all = { pend: pendingDoctors(), ok: sortedDoctors(), off: offRosterStaff() };
+  const pend = all.pend.filter(hit), ok = all.ok.filter(hit), off = all.off.filter(hit), dis = app.busy ? "disabled" : "";
   const row = (d, btns) => `<div class="item person">${avatar(d.uid)}<div class="p-main"><b>${esc(d.name || "No name")}</b>${d.designation ? `<span class="muted small">${esc(d.designation)}</span>` : ""}${d.email || d.phone ? `<span class="small muted p-contact">${esc(d.email || "")}${d.email && d.phone ? " · " : ""}<span style="white-space:nowrap">${esc(d.phone || "")}</span></span>` : ""}${deptPicker(d)}</div><div class="btns">${btns}</div></div>`;
   const st = state.staff ? staffStatus() : null, tile = (to, n, label, cls) => `<button class="tile ${cls || ""}" data-act="jump" data-to="${to}"><b>${n}</b><span>${label}</span></button>`;
-  return `<div class="ck-tiles">${tile("team-wait", pend.length + changeRequests().length, "waiting for your approval", pend.length + changeRequests().length ? "wn" : "good")}${tile("team-roster", ok.length, "on the duty roster")}${tile("team-off", offRosterStaff().length, "not on the duty roster")}${st && st.length ? tile("staff-panel", st.filter(x => x.state === "ok").length + "/" + st.length, "expected staff registered", st.length && st.every(x => x.state === "ok") ? "good" : "") : tile("reg-list", registered().length, "registered")}</div>
+  return `<div class="ck-tiles">${tile("team-wait", all.pend.length + changeRequests().length, "waiting for your approval", all.pend.length + changeRequests().length ? "wn" : "good")}${tile("team-roster", all.ok.length, "on the duty roster")}${tile("team-off", all.off.length, "not on the duty roster")}${st && st.length ? tile("staff-panel", st.filter(x => x.state === "ok").length + "/" + st.length, "expected staff registered", st.length && st.every(x => x.state === "ok") ? "good" : "") : tile("reg-list", registered().length, "registered")}</div>
+  <div class="field"><label for="team-q">Find a person</label><input type="search" id="team-q" data-bind="teamQ" value="${esc(text)}" placeholder="Name, number or department" autocomplete="off"></div>
+  ${q && !pend.length && !ok.length && !off.length ? `<div class="empty sm" data-icon="team"><p>No one matches “${esc(text.trim())}”.</p></div>` : ""}
   <div class="grid2">
-    ${changeRequests().length ? `<section class="panel" style="grid-column:1/-1" id="pc-list"><h2>Name and number changes to approve (${changeRequests().length})</h2><div class="list">${changeRequests().map(d => { const pc = d.pendingChange; return `<div class="item"><div class="head"><b>${esc(d.name)}</b><span class="muted small">${esc(d.dept || "")}</span></div>
+    ${changeRequests().length && !q ? `<section class="panel" style="grid-column:1/-1" id="pc-list"><h2>Name and number changes to approve (${changeRequests().length})</h2><div class="list">${changeRequests().map(d => { const pc = d.pendingChange; return `<div class="item"><div class="head"><b>${esc(d.name)}</b><span class="muted small">${esc(d.dept || "")}</span></div>
       ${pc.name ? `<p class="small">Name: ${esc(d.name)} → <b>${esc(pc.name)}</b></p>` : ""}${pc.phone ? `<p class="small">WhatsApp: ${esc(d.phone || "none")} → <b>${esc(pc.phone)}</b></p>` : ""}
       <div class="btns"><button class="btn primary" data-act="pc-approve" data-id="${esc(d.uid)}" id="pca-${esc(d.uid)}" ${app.busy ? "disabled" : ""}>Approve</button><button class="btn" data-act="pc-decline" data-id="${esc(d.uid)}" id="pcd-${esc(d.uid)}" ${app.busy ? "disabled" : ""}>Decline</button></div></div>`; }).join("")}</div></section>` : ""}
-    <section class="panel" id="team-wait"><h2>Waiting for approval</h2>${pend.length ? `<div class="list">${pend.map(d => row(d, `<button class="btn primary" data-act="approve" data-id="${esc(d.uid)}" id="ap-${esc(d.uid)}" ${dis}>Approve</button><button class="btn danger" data-act="reject-doc" data-id="${esc(d.uid)}" id="rj-${esc(d.uid)}" ${dis}>Reject</button>`)).join("")}</div>` : `<p class="muted">No one is waiting. New sign-ups appear here.</p>`}
-      <p class="muted small">Only approve people you recognise. Approved doctors see the full roster and can change duties.</p></section>
-    <section class="panel" id="team-roster"><h2>On the duty roster (${ok.length})</h2>${ok.length ? `<div class="list">${ok.map(d => row(d, d.uid === app.uid ? `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>I don't do duties: take me off</button>` :
+    ${q && !pend.length ? "" : `<section class="panel" id="team-wait"><h2>Waiting for approval</h2>${pend.length ? `<div class="list">${pend.map(d => row(d, `<button class="btn primary" data-act="approve" data-id="${esc(d.uid)}" id="ap-${esc(d.uid)}" ${dis}>Approve</button><button class="btn danger" data-act="reject-doc" data-id="${esc(d.uid)}" id="rj-${esc(d.uid)}" ${dis}>Reject</button>`)).join("")}</div>` : `<p class="muted">No one is waiting. New sign-ups appear here.</p>`}
+      <p class="muted small">Only approve people you recognise. Approved doctors see the full roster and can change duties.</p></section>`}
+    ${q && !ok.length ? "" : `<section class="panel" id="team-roster"><h2>On the duty roster (${ok.length})</h2>${ok.length ? `<div class="list">${ok.map(d => row(d, d.uid === app.uid ? `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>I don't do duties: take me off</button>` :
       state.confirmRevoke === d.uid ? `<span class="small">Remove ${esc(d.name)}'s access?</span><button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv-${esc(d.uid)}" ${dis}>Yes, remove</button><button class="btn" data-act="revoke-cancel" id="rvc-${esc(d.uid)}">Keep</button>` :
       `<button class="btn" data-act="roster-off" data-id="${esc(d.uid)}" id="off-${esc(d.uid)}" ${dis}>Take off duty roster</button><button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva-${esc(d.uid)}">Remove access</button>`)).join("")}</div>` : `<p class="muted">No doctors on the duty roster yet.</p>`}
-      <p class="muted small">Removing access keeps their past rosters and change log, and puts their account back to waiting for approval.</p></section>
-    <section class="panel" id="team-off"><h2>Staff not on the duty roster (${offRosterStaff().length})</h2>${offRosterStaff().length ? `<div class="list">${offRosterStaff().map(d => row(d, `${d.uid === app.uid ? `<span class="muted small">This is you.</span>` : ""}<button class="btn" data-act="roster-on" data-id="${esc(d.uid)}" id="on-${esc(d.uid)}" ${dis}>Put on duty roster</button>${d.uid !== app.uid ? (state.confirmRevoke === d.uid ? `<button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv2-${esc(d.uid)}" ${dis}>Yes, remove access</button><button class="btn" data-act="revoke-cancel" id="rvc2-${esc(d.uid)}">Keep</button>` : `<button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva2-${esc(d.uid)}">Remove access</button>`) : ""}`)).join("")}</div>` : `<p class="muted">No one. Use this for MSA or admin staff who need to see the roster but don't do duties.</p>`}
-      <p class="muted small">They can see the roster, but they don't appear on it, in the checks, or in swap lists.</p></section>
-    <h2 class="team-sep">Lists and settings</h2>
+      <p class="muted small">Removing access keeps their past rosters and change log, and puts their account back to waiting for approval.</p></section>`}
+    ${q && !off.length ? "" : `<section class="panel" id="team-off"><h2>Staff not on the duty roster (${off.length})</h2>${off.length ? `<div class="list">${off.map(d => row(d, `${d.uid === app.uid ? `<span class="muted small">This is you.</span>` : ""}<button class="btn" data-act="roster-on" data-id="${esc(d.uid)}" id="on-${esc(d.uid)}" ${dis}>Put on duty roster</button>${d.uid !== app.uid ? (state.confirmRevoke === d.uid ? `<button class="btn danger" data-act="revoke" data-id="${esc(d.uid)}" id="rv2-${esc(d.uid)}" ${dis}>Yes, remove access</button><button class="btn" data-act="revoke-cancel" id="rvc2-${esc(d.uid)}">Keep</button>` : `<button class="btn" data-act="revoke-ask" data-id="${esc(d.uid)}" id="rva2-${esc(d.uid)}">Remove access</button>`) : ""}`)).join("")}</div>` : `<p class="muted">No one. Use this for MSA or admin staff who need to see the roster but don't do duties.</p>`}
+      <p class="muted small">They can see the roster, but they don't appear on it, in the checks, or in swap lists.</p></section>`}
+    ${q ? "" : `<h2 class="team-sep">Lists and settings</h2>
     ${renderRoundsStaff()}
     ${renderRegistered()}
     ${renderHodAssign()}
@@ -2943,7 +2950,7 @@ function renderTeam() {
     ${renderMsaForm()}
     ${renderOpdForm()}
     ${renderConsultantPhones()}
-    ${renderCoverGroups()}
+    ${renderCoverGroups()}`}
   </div>`;
 }
 function renderProfileForm() {
@@ -3565,7 +3572,7 @@ const actions = {
   "who-close"() { state.whoOpen = false; render(); },
   "more-open"() { state.moreOpen = true; render(); },
   "more-close"() { state.moreOpen = false; render(); },
-  jump(b) { const el = document.getElementById(b.dataset.to); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
+  jump(b) { if (state.teamQ) { state.teamQ = ""; render(); } const el = document.getElementById(b.dataset.to); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
   month(b) { state.month = addMonths(state.month, +b.dataset.d); state.upload = null; if (app.sample) { const s = buildSample(); state.rosters = s.rosters; state.requests = s.requests; } else subscribeMonth(); resetForm(); render(); },
   "goto-month"(b) { const u = state.upload; state.month = b.dataset.month; if (!app.sample) subscribeMonth(); if (u) state.upload = reparse(u); render(); },
   "profile-open"() { const d = app.sample ? me() : app.myDoc; state.profile = { changing: false, newName: "", newPhone: "", name: d ? d.name : "", dept: d ? d.dept || "" : "", designation: d ? d.designation || "" : "", phone: d ? d.phone || "" : "" }; state.profileOpen = true; render(); setTimeout(() => { const el = $("#pf-name"); if (el) el.focus(); }, 0); },
@@ -4205,7 +4212,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const fn = actions[b.dataset.act]; if (fn) { e.preventDefault(); fn(b, e); }
 });
-const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
+const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "teamQ", "rollQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
 document.addEventListener("input", e => {
   if (e.target.dataset && e.target.dataset.abField) { const [id, k] = e.target.dataset.abField.split("|"), a = state.absences[id] || {}; (state.abClose[id] ||= { leave: "none", days: a.type === "absent" ? "1" : "0.5", note: "" })[k] = e.target.value; if (k !== "note") render(); return; }
   if (e.target.dataset && e.target.dataset.cp !== undefined) { (state.cpEdits ||= {})[e.target.dataset.cp] = e.target.value; return; }
@@ -4216,7 +4223,7 @@ document.addEventListener("input", e => {
   if (path.startsWith("ir.")) irSaveDraft();
   if (path === "pasteText") { const b = $("#read-paste"); if (b) b.disabled = !canAct() || !el.value.trim(); }
   if (path === "deptPaste") { const b = $("#dept-read-paste"); if (b) b.disabled = app.busy || !el.value.trim(); }
-  if (path === "csQ") render(); // search as you type
+  if (["csQ", "teamQ", "rollQ"].includes(path)) render(); // search as you type
 });
 document.addEventListener("change", async e => {
   const el = e.target;
