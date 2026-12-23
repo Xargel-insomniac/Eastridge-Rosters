@@ -36,13 +36,14 @@ await db0(async db => {
   await db.doc("leaves/lc").set({ uid: ID.sana, name: "Dr. Sana Malik", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "casual", from: n12, to: n12, reason: "Family", status: "pending", relief: {}, createdAt: 3 });
 });
 const browser = await chromium.launch();
-async function open(email, noPush) {
+async function open(email, noPush, script) {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: "block" });
   await ctx.route(/open-meteo/, rt => rt.abort()); await ctx.route(/^https:\/\/wa\.me\//, rt => rt.fulfill({ body: "ok", contentType: "text/html" }));
   await ctx.route("**/firebase-config.js", rt => rt.fulfill({ body: cfg, contentType: "text/javascript" }));
   await ctx.addInitScript(() => { try { sessionStorage.setItem("welcomed", "1"); localStorage.setItem("install-dismissed", "1"); localStorage.setItem("policy-seen", "epc-2026-12"); } catch (_) {} });
   // pretend this device already allowed notifications (the app is locked until it has)
   if (!noPush) await ctx.addInitScript(() => { try { Object.defineProperty(Notification, "permission", { get: () => "granted" }); const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/test", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "k", auth: "a" } }; } }; navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => sub } }); } catch (_) {} });
+  if (script) await ctx.addInitScript(script);
   const p = await ctx.newPage(); p.on("pageerror", e => bad(email + " page error: " + e.message)); p.on("dialog", d => d.accept());
   await p.goto("http://127.0.0.1:5199/"); await p.fill("#au-email", email); await p.fill("#au-pw", "secret123"); await p.click("#au-submit"); await p.waitForSelector("#tab-leave", { timeout: 20000 }); await p.waitForTimeout(1500);
   if (await p.isVisible('#popup [data-act="popup-later"].btn, #popup button[data-act="popup-later"]')) await p.click('#popup button[data-act="popup-later"]'); // "you have a request" pop-up
@@ -107,6 +108,15 @@ const [h, s] = await Promise.all([race("s2")(boss), race("s3")(boss2)]);
 // h: notifications are required: a doctor who hasn't allowed them can't get past the notifications screen
 { const p = await open("sana@example.com", true); await p.waitForTimeout(1500);
   if (await p.isVisible(".push-gate") && await p.isVisible("#pg-on, #pg-check") && !(await p.isVisible("#pg-skip"))) ok("a doctor without notifications is stopped at the notifications screen and can't skip it"); else bad("notifications screen missing or skippable"); }
+// i: allowing notifications opens the app at once, even if the notification service doesn't answer; the device is saved when it does
+{ const p = await open("sana@example.com", true, () => {
+    let perm = "default", sub = null; window.__pushUp = false; Object.defineProperty(Notification, "permission", { get: () => perm }); Notification.requestPermission = async () => (perm = "granted");
+    const reg = { active: {}, pushManager: { getSubscription: async () => sub, subscribe: async () => { if (!window.__pushUp) throw new Error("push service error"); const endpoint = "https://fcm.googleapis.com/fcm/send/later"; return sub = { endpoint, toJSON: () => ({ endpoint, keys: { p256dh: "k", auth: "a" } }) }; } } };
+    navigator.serviceWorker.getRegistration = async () => reg; });
+  await p.click("#policy-ok").catch(() => {}); await p.click("#pg-on"); await p.waitForTimeout(800);
+  if (!(await p.isVisible(".push-gate"))) ok("allowing notifications opens the app even when the notification service fails"); else bad("still locked after allowing notifications");
+  await p.evaluate(() => { window.__pushUp = true; });
+  if (await until(async () => db0(async db => (await db.collection("pushsubs").get()).docs.some(d => d.data().endpoint.endsWith("/later"))), 12000)) ok("the device is connected by itself on the next try"); else bad("subscription never retried"); }
 const subs = await db0(async db => (await db.collection("pushsubs").get()).size);
 if (subs >= 1) ok("an allowed device's subscription is saved for the coordinator to reach"); else bad("no pushsubs saved");
 console.log(errs.length ? errs.length + " FAILED" : "all passed"); await browser.close(); process.exit(errs.length ? 1 : 0);
