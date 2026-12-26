@@ -5,6 +5,11 @@
   "buildCommand": "echo \"Static site: nothing to build\"",
   "outputDirectory": ".",
   "cleanUrls": true,
+  "crons": [
+    { "path": "/api/remind?shift=M", "schedule": "0 21 * * *" },
+    { "path": "/api/remind?shift=E", "schedule": "0 3 * * *" },
+    { "path": "/api/remind?shift=N", "schedule": "0 9 * * *" }
+  ],
   "headers": [
     {
       "source": "/sw.js",
