@@ -37,7 +37,7 @@ await db0(async db => {
 });
 const browser = await chromium.launch();
 async function open(email, noPush, script) {
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, serviceWorkers: "block" });
   await ctx.route(/open-meteo/, rt => rt.abort()); await ctx.route(/^https:\/\/wa\.me\//, rt => rt.fulfill({ body: "ok", contentType: "text/html" }));
   await ctx.route("**/firebase-config.js", rt => rt.fulfill({ body: cfg, contentType: "text/javascript" }));
   await ctx.addInitScript(() => { try { sessionStorage.setItem("welcomed", "1"); localStorage.setItem("install-dismissed", "1"); localStorage.setItem("policy-seen", "epc-2026-12"); } catch (_) {} });
@@ -142,4 +142,26 @@ for (const [name, ua, home, now] of [["Samsung app", "SamsungBrowser/31.0 Chrome
   await p.context().close(); }
 const subs = await db0(async db => (await db.collection("pushsubs").get()).size);
 if (subs >= 1) ok("an allowed device's subscription is saved for the coordinator to reach"); else bad("no pushsubs saved");
+// i: Code Blue: a doctor reports one; a second report of the same call is flagged and can be left out of the month's totals
+{ const shot = async (p, n) => { if (!process.env.SHOTS) return; const v = p.viewportSize(); await p.addStyleTag({ content: ".firebase-emulator-warning, #toast, .toast, #banner { display: none !important; }" }); await p.setViewportSize({ width: v.width, height: Math.min(1900, await p.evaluate(() => document.documentElement.scrollHeight)) }); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(1200); await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); await p.setViewportSize(v); };
+  const go = async p => { await p.evaluate(() => { state.waPrompt = null; actions.tab({ dataset: { tab: "incident" } }); actions["ir-form"]({ dataset: { f: "cb" } }); }); await p.waitForSelector("#cb-form"); };
+  const report = async (p, name, mr, time, rosc, pics) => {
+    await p.click("#cb-next"); if (await p.isVisible("#cb-leader")) bad("Code Blue: an empty first step was accepted");
+    await p.fill("#cb-personName", name); await p.fill("#cb-mrNo", mr); await p.fill("#cb-age", "61"); await p.selectOption("#cb-place", "ER"); await p.fill("#cb-date", lastP); await p.fill("#cb-time", time); await p.check("#cb-sex-0"); await p.check("#cb-event-0"); if (pics) await shot(p, pics + "1"); await p.click("#cb-next");
+    await p.check("#cb-witnessed-0"); await p.check("#cb-rhythm-1"); await p.fill("#cb-leader", "Dr. Sana Malik"); await p.fill("#cb-arrived", "00:02"); await p.fill("#cb-cprStart", "00:01"); await p.fill("#cb-shocks", "1"); if (pics) { await p.fill("#cb-arrived", "23:50"); await p.click("#cb-next"); if (await p.isVisible("#cb-rosc-0")) bad("Code Blue: a time before the call was accepted"); await p.fill("#cb-arrived", "00:02"); } if (pics) await shot(p, pics + "2"); await p.click("#cb-next");
+    await p.check(rosc ? "#cb-rosc-0" : "#cb-rosc-1"); if (rosc) { await p.fill("#cb-roscTime", "00:12"); await p.check("#cb-after-1"); }
+    await p.fill("#cb-reporterDesig", "MO"); await p.check("#cb-confirm"); if (pics) await shot(p, pics + "3"); await p.click("#cb-submit"); await p.waitForSelector("#cb-list .ir-item"); };
+  await sana.setViewportSize({ width: 390, height: 844 });
+  await go(sana); await report(sana, "Test Patient One", "MR-1001", "23:58", true, "phone-"); await shot(sana, "phone-4-list");
+  if (await sana.evaluate(() => document.documentElement.scrollWidth > innerWidth)) bad("Code Blue: the phone page is wider than the screen");
+  await go(hina); await report(hina, "Test Patient One", "mr 1001", "23:55", true); await report(hina, "Test Patient Two", "MR-2002", "00:00", false).catch(e => bad("second report: " + e.message));
+  await go(boss); await boss.selectOption("#cb-month", P); await boss.waitForFunction(() => document.querySelectorAll("#cb-list .ir-item").length === 3, null, { timeout: 10000 });
+  const tiles = () => boss.$$eval("#cb-totals .tile b", b => b.map(x => x.textContent).join(" "));
+  if (await tiles() === "3 2 66.7%" && await boss.locator(".cb-twin").count() === 2) ok("coordinator sees 3 Code Blue reports, two flagged as maybe the same call"); else bad("Code Blue totals: " + await tiles() + ", flagged " + await boss.locator(".cb-twin").count());
+  await boss.locator(".ir-item:has(.cb-twin)").first().click(); await boss.waitForSelector("#cb-status"); if (!/4 min after the call|7 min after the call/.test(await boss.textContent(".ir-view"))) bad("Code Blue: time past midnight is wrong"); await shot(boss, "desk-2-open"); await boss.selectOption("#cb-status", "void"); await boss.click("#cb-save"); await boss.waitForSelector("#cb-status", { state: "detached" });
+  if (await until(async () => await tiles() === "2 1 50%")) ok("the duplicate is left out of the month's totals"); else bad("after leaving out the duplicate: " + await tiles());
+  await boss.evaluate(() => scrollTo(0, 0)); await shot(boss, "desk-1");
+  const [d] = await Promise.all([boss.waitForEvent("download"), boss.click("#cb-excel")]); if (process.env.SHOTS) await d.saveAs(process.env.SHOTS + "/cb.xlsx"); ok("Code Blue Excel downloads: " + d.suggestedFilename());
+  await boss.click('.ir-item'); const [pr] = await Promise.all([boss.context().waitForEvent("page"), boss.click("#cb-print")]); await pr.waitForTimeout(600); if (process.env.SHOTS) console.log("print logo:", await pr.evaluate(() => { const i = document.images[0]; return i.src + " " + i.complete + " " + i.naturalWidth; })); if (/CODE BLUE REPORT/.test(await pr.textContent("body"))) ok("Code Blue report prints"); else bad("Code Blue print"); if (process.env.SHOTS) await pr.screenshot({ path: process.env.SHOTS + "/print.png" }); await pr.close(); await boss.click("#cb-close");
+  await boss.click("#irf-ir"); await boss.waitForSelector("#ir-form"); if (await boss.evaluate(() => { let h = ""; const o = window.open; window.open = () => ({ document: { write: x => { h = x; }, close() {} } }); printIncident({ ref: "IR-1", status: "new", details: "Fell", jci: [] }); window.open = o; return /INCIDENT REPORT FORM/.test(h) && /Fell/.test(h) && /Evidence attached/.test(h) && /EPC-RWP-QA-F-02/.test(h); })) ok("incident form still opens and prints"); else bad("incident print changed"); }
 console.log(errs.length ? errs.length + " FAILED" : "all passed"); await browser.close(); process.exit(errs.length ? 1 : 0);

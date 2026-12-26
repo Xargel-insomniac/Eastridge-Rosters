@@ -980,6 +980,11 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .ir-steps { position: relative; }
 .ir-steps::before { content: ""; position: absolute; top: 14px; left: 10%; right: 10%; height: 2px; background: var(--line); }
 .ir-steps li { position: relative; }
+.ir-steps.cb-steps { grid-template-columns: repeat(3, 1fr); } .ir-steps.cb-steps::before { left: 16%; right: 16%; }
+.ir-switch { margin-bottom: 14px; } .ir-switch button { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; }
+#cb-form .field { align-content: start; } .cb-pick { gap: 8px; } .cb-pick .check { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface); cursor: pointer; } .cb-pick .check:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.cb-times { margin: 10px 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; } .cb-times h3 { margin: 0 0 8px; font-size: 1rem; } .cb-times .ir-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.cb-tiles .tile { cursor: default; } .cb-twin { color: var(--warn); } .cb-check { margin: 8px 0 12px; }
 .ir-steps li.on .n { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); }
 .ir-bar { display: none; }
 .ir-step-title { margin-top: 10px; font-size: 1.1rem; }
@@ -1472,7 +1477,7 @@ const state = {
   tab: "board", dept: "all", mineOnly: false,
   doctors: {}, rosters: {}, requests: [],
   drafts: {}, editFor: null, upload: null, pasteText: "",
-  docDept: "", away: {}, cover: {}, cgDraft: null, csQ: "", csMode: "all", csSpec: "", opdUpload: null, pending: [], waPrompt: null, extended: {}, extPrompt: null, ann: null, annDraft: null, contact: null, allot: null, leaves: {}, onleave: [], absences: {}, ab: null, abFilter: "open", abClose: {}, lv: null, lvRosters: {}, lvComment: {}, lvFilter: "pending", waNext: null, incidents: null, ir: null, irFiles: null, irRec: null, irFileCache: {}, irView: null, irFilter: "open", irNote: null, staff: null, staffShow: "missing", staffPaste: "", staffAdd: false, msaDraft: null, fbDraft: null, icsPrompt: null, deptUpload: null, deptPaste: "", deptMode: "replace", deptSaving: "",
+  docDept: "", away: {}, cover: {}, cgDraft: null, csQ: "", csMode: "all", csSpec: "", opdUpload: null, pending: [], waPrompt: null, extended: {}, extPrompt: null, ann: null, annDraft: null, contact: null, allot: null, leaves: {}, onleave: [], absences: {}, ab: null, abFilter: "open", abClose: {}, lv: null, lvRosters: {}, lvComment: {}, lvFilter: "pending", waNext: null, incidents: null, irForm: "ir", codeBlues: null, cb: null, cbView: null, cbNote: null, cbMonth: "", cbErr: false, ir: null, irFiles: null, irRec: null, irFileCache: {}, irView: null, irFilter: "open", irNote: null, staff: null, staffShow: "missing", staffPaste: "", staffAdd: false, msaDraft: null, fbDraft: null, icsPrompt: null, deptUpload: null, deptPaste: "", deptMode: "replace", deptSaving: "",
   auth: { mode: "signin", email: "", password: "", err: "", msg: "" }, confirmRevoke: null,
   profileOpen: false, profile: { name: "", dept: "", designation: "", phone: "" },
   form: { type: "swap", give: "", colleague: "", take: "", moveDate: "", moveShift: "M", note: "" },
@@ -1542,10 +1547,10 @@ const sharedDevice = () => { try { return localStorage.getItem("shared-device") 
 const draftStore = () => sharedDevice() ? sessionStorage : localStorage;
 /* Signing out leaves nothing private behind: incident drafts (patient details, photos), unsaved roster changes
    and the offline copy of the roster, staff list and requests are all removed from the device. */
-const PRIVATE_KEYS = ["ir-draft", "ir-files", "draft-rescue"];
+const PRIVATE_KEYS = ["ir-draft", "ir-files", "cb-draft", "draft-rescue"];
 function wipeDeviceData() {
   PRIVATE_KEYS.forEach(k => { try { localStorage.removeItem(k); } catch (_) {} try { sessionStorage.removeItem(k); } catch (_) {} });
-  state.ir = null; state.irFiles = null; state.drafts = {};
+  state.ir = null; state.irFiles = null; state.cb = null; state.drafts = {};
 }
 async function wipeOfflineCopy() {
   let tries = 0; try { tries = +sessionStorage.getItem("wipe-tries") || 0; sessionStorage.setItem("wipe-tries", String(tries + 1)); } catch (_) {}
@@ -1904,7 +1909,7 @@ function render() {
   try { if (fid && typeof ae.selectionStart === "number") sel = [ae.selectionStart, ae.selectionEnd]; } catch (_) {}
   const inApp = app.sample || app.phase === "app";
   if (inApp && state.tab === "changes") ensureLog();
-  if (inApp && !app.sample && (state.tab === "incident" || app.isAdmin)) ensureIncidents();
+  if (inApp && !app.sample && (state.tab === "incident" || app.isAdmin)) { ensureIncidents(); ensureCodeBlues(); }
   const wp = $("#wa-prompt"); if (wp) { const html = renderPolicyPrompt() || renderPushGate() || renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
   renderSwapPopup(inApp && !policyDue() && !pushDue() && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
   const large = !inApp || state.tab === "board";
@@ -2472,6 +2477,7 @@ const lvText = l => LEAVE_TYPES[l.type] + " leave, " + fmtRange(l.from, l.to) + 
 /* ---------- icons: one line-icon set used across the app (stroke follows the text colour) ---------- */
 const ICON_PATHS = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0"/>',
+  pulse: '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',
   roster: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h13a4 4 0 0 1 4 4M17 20l4-4-4-4M21 16H8a4 4 0 0 1-4-4"/>',
@@ -2507,7 +2513,7 @@ const ICON_PATHS = {
 };
 const HEAD_ICONS = [["On duty now", "clock"], ["Waiting for your answer", "inbox"], ["Sent and waiting", "clock"], ["Ask for a change", "swap"], ["Change log", "file"],
   ["Extended duties", "clock"], ["Uncovered shifts", "alert"], ["Rosters not uploaded", "upload"], ["Your roster", "roster"], ["Upload from a file", "upload"], ["Upload a department rota", "upload"],
-  ["Can't upload", "phone"], ["Add my duties", "roster"], ["Add these duties", "roster"], ["Incident report", "alert"], ["Report an incident online", "file"], ["My incident reports", "inbox"], ["All incident reports", "inbox"],
+  ["Can't upload", "phone"], ["Add my duties", "roster"], ["Add these duties", "roster"], ["Incident report", "alert"], ["Report an incident online", "file"], ["My incident reports", "inbox"], ["All incident reports", "inbox"], ["Report a Code Blue", "pulse"], ["Code Blue totals", "checks"], ["My Code Blue reports", "inbox"], ["All Code Blue reports", "inbox"],
   ["Expected staff", "team"], ["Heads of department", "team"], ["Leave requests", "inbox"], ["Apply for leave", "leave"], ["My leave", "leave"], ["Who is your Head", "team"], ["Name and number changes", "user"], ["Waiting for approval", "team"], ["On the duty roster", "team"], ["Staff not on the duty roster", "team"],
   ["Waiting for your approval", "checks"], ["All departments in one Excel", "upload"], ["Absence reports", "alert"], ["Leave balances", "leave"], ["Nominal roll", "list"], ["PayRoll", "wallet"], ["Choose a station", "clipboard"], ["MSA rounds staff", "clipboard"], ["Send a phone notification", "bell"],
   ["Announcement banner", "megaphone"], ["Rota by WhatsApp", "phone"], ["Station cover groups", "layers"], ["Consultants", "steth"], ["Edit your profile", "user"], ["Complete your profile", "user"], ["Set up your doctor profile", "user"]];
@@ -2641,6 +2647,7 @@ function ensureIncidents() {
 }
 const irFmtDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? +m[3] + " " + MON_SHORT[+m[2] - 1] + " " + m[1] : (v || ""); };
 function renderIncident() {
+  if (state.irForm === "cb") return renderCodeBlue();
   const f = irState(), dis = app.busy ? "disabled" : "", list = state.incidents, step = Math.min(IR_STEPS.length - 1, Math.max(0, f.step || 0));
   const quick = k => `<span class="ir-quick">${["None", "Not applicable", "Unknown"].map(v => `<button type="button" class="chip-btn" data-act="ir-fill" data-k="${k}" data-v="${v}">${v === "Not applicable" ? "N/A" : v}</button>`).join("")}</span>`;
   const txt = (k, label, opt = {}) => `<div class="field${opt.wide ? " ir-wide" : ""}"><label for="ir-${k}">${label}</label>${opt.area ? `<textarea class="plain" id="ir-${k}" data-bind="ir.${k}" rows="${opt.rows || 3}" maxlength="${opt.max || 4000}">${esc(f[k])}</textarea>`
@@ -2648,7 +2655,7 @@ function renderIncident() {
   const yn = (k, label, opts = ["Yes", "No"]) => `<div class="field"><span class="lab">${label}</span><div class="ir-radios">${opts.map(v => `<label class="check"><input type="radio" name="ir-${k}" data-bind="ir.${k}" value="${v}" ${f[k] === v ? "checked" : ""}> ${v}</label>`).join("")}</div></div>`;
   const view = state.irView && list ? list.find(x => x.id === state.irView) : null;
   const shown = (list || []).filter(x => !app.isAdmin || state.irFilter === "all" || (state.irFilter === "open" ? x.status !== "closed" : x.status === state.irFilter));
-  return `<div class="grid2">
+  return `${irSwitch()}<div class="grid2">
   <section class="panel ir-intro" style="grid-column:1/-1"><h2>Report an incident</h2>
     <p class="muted">Record every incident or occurrence, including near misses, involving patients, visitors, attendants or staff. Fill it in online below (no paper needed), or download the form to print.</p>
     <div class="chips-row ir-rules"><span class="chip">${ic("clock", 14)} Within 24 hours</span><span class="chip">${ic("file", 14)} Facts only, not opinion</span><span class="chip">${ic("user", 14)} One form per person affected</span></div>
@@ -2719,21 +2726,160 @@ function renderIncidentView(x) {
   </div>`;
 }
 /* A clean A4 copy laid out like the paper form, opened in a new window to print or save as PDF. */
-function printIncident(x, files = []) {
+const printRow = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v || "")}</td></tr>`;
+function printReport(x, title, status, body, form) {
   const w = window.open("", "_blank"); if (!w) { toast("Allow pop-ups for this site to print the report."); return; }
-  const row = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v || "")}</td></tr>`;
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(x.ref || "Incident report")}</title><style>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(x.ref || title)}</title><style>
     body{font-family:Arial,sans-serif;color:#111;margin:24px;font-size:12px} header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #041f34;padding-bottom:8px}
     header img{height:56px} h1{font-size:18px;margin:0;color:#041f34} table{width:100%;border-collapse:collapse;margin-top:12px} th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}
     th{width:30%;background:#f1f3f5} td{white-space:pre-wrap} .photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px} .photos img{max-width:31%;max-height:240px;border:1px solid #999;object-fit:contain} footer{margin-top:16px;font-size:10px;color:#555;display:flex;justify-content:space-between} .sig{margin-top:18px}
     @page{size:A4;margin:14mm} @media print{body{margin:0}}</style></head><body>
-    <header><img src="${location.origin}${location.pathname.replace(/[^/]*$/, "")}assets/eastridge-logo.png" alt="Eastridge Primecare"><div style="text-align:right"><h1>INCIDENT REPORT FORM</h1><div>Ref: ${esc(x.ref || x.id)} · Status: ${esc(IR_STATUS[x.status] || x.status)}</div></div></header>
-    <table>${irRows(x).map(([k, v]) => row(k, v)).join("")}${row("Comments by unit / department head", x.headComments || "")}${row("Evidence attached", (x.attachments || []).length ? irEvidenceCount(x) + ((x.attachments || []).some(a => a.kind === "audio") ? " (voice notes can be played in the app)" : "") : "None")}</table>
-    ${files.filter(f => f.kind === "photo").length ? `<div class="photos">${files.filter(f => f.kind === "photo").map(f => `<img src="data:${esc(f.type)};base64,${f.data}" alt="Photo evidence">`).join("")}</div>` : ""}
+    <header><img src="${location.origin}${location.pathname.replace(/[^/]*$/, "")}assets/eastridge-logo.png" alt="Eastridge Primecare"><div style="text-align:right"><h1>${title}</h1><div>Ref: ${esc(x.ref || x.id)} · Status: ${esc(status)}</div></div></header>
+    ${body}
     <p class="sig">Confirmed online by ${esc(x.reporterName || "")} (${esc(x.reporterDesig || "")}) on ${esc(x.createdAt ? new Date(x.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" }) : "")}: "This report records facts only and is complete to the best of my knowledge."</p>
-    <footer><span>EPC-RWP-QA-F-02</span><span>Submitted through the Eastridge duty roster app</span></footer>
+    <footer><span>${form}</span><span>Submitted through the Eastridge duty roster app</span></footer>
     <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
+}
+function printIncident(x, files = []) {
+  printReport(x, "INCIDENT REPORT FORM", IR_STATUS[x.status] || x.status, `<table>${irRows(x).map(([k, v]) => printRow(k, v)).join("")}${printRow("Comments by unit / department head", x.headComments || "")}${printRow("Evidence attached", (x.attachments || []).length ? irEvidenceCount(x) + ((x.attachments || []).some(a => a.kind === "audio") ? " (voice notes can be played in the app)" : "") : "None")}</table>
+    ${files.filter(f => f.kind === "photo").length ? `<div class="photos">${files.filter(f => f.kind === "photo").map(f => `<img src="data:${esc(f.type)};base64,${f.data}" alt="Photo evidence">`).join("")}</div>` : ""}`, "EPC-RWP-QA-F-02");
+}
+/* ---------- Code Blue reports: one per resuscitation, saved in codeblues/ ----------
+   Private like incident reports: the person who reported sees their own, coordinators see all. The monthly totals are the
+   two figures the MSA KPIs need (events, and events with ROSC). False alarms and reports marked "not counted" are left out. */
+const CB_EVENTS = ["Cardiac arrest", "Respiratory arrest", "False alarm (no arrest)"], CB_FALSE = CB_EVENTS[2];
+const CB_PLACES = ["ER", "IPD-1 / Gynae", "IPD-1 / NICU (Paediatrics)", "IPD-2 (Medicine) / Dialysis", "OT / IPD-4 (Surgery)", "ICU / HDU", "OPD", "Radiology", "Other"];
+const CB_RHYTHMS = ["Asystole", "PEA", "VF / pulseless VT", "Other", "Not known"];
+const CB_AFTER = ["Stayed in the same area", "Moved to ICU / HDU", "Referred to another hospital", "Died later"];
+const CB_STATUS = { new: "New", checked: "Checked", void: "Not counted" };
+const CB_STEPS = [["Patient", "who, where and when"], ["Resuscitation", "what was done"], ["Outcome", "the result, then submit"]];
+const CB_TEXT = ["personName", "age", "mrNo", "placeOther", "leader", "team", "shocks", "remarks", "reporterName", "reporterDesig"];
+const CB_KEYS = ["personName", "age", "sex", "mrNo", "place", "placeOther", "date", "time", "event", "witnessed", "rhythm", "arrived", "cprStart", "adrenaline", "shocks", "cprStop", "leader", "team", "rosc", "roscTime", "after", "remarks", "reporterName", "reporterDesig"];
+function cbBlank() {
+  const d = app.myDoc || {};
+  return { ...Object.fromEntries(CB_KEYS.map(k => [k, ""])), date: new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10), reporterName: d.name || "", reporterDesig: d.designation || (d.dept === "MSA" ? "MSA" : ""), confirm: false, step: 0 };
+}
+function cbState() {
+  if (!state.cb) { try { state.cb = JSON.parse(draftStore().getItem("cb-draft") || "null"); } catch (_) {} if (!state.cb || typeof state.cb !== "object") state.cb = cbBlank(); }
+  return state.cb;
+}
+function cbSaveDraft() { try { draftStore().setItem("cb-draft", JSON.stringify(state.cb)); } catch (_) {} }
+let unsubCodeBlues = null;
+function ensureCodeBlues() {
+  if (unsubCodeBlues || !app.db || !app.uid) return;
+  const c = app.db.collection("codeblues"), q = app.isAdmin ? c.orderBy("createdAt", "desc").limit(500) : c.where("reportedBy", "==", app.uid).limit(100);
+  unsubCodeBlues = q.onSnapshot(snap => { state.cbErr = false; state.codeBlues = snap.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); render(); }, () => { state.cbErr = true; state.codeBlues = []; render(); });
+}
+function cbMissing(f, step) {
+  const miss = [], need = (k, l) => { if (!String(f[k] || "").trim()) miss.push(l); };
+  if (step === 0) {
+    need("personName", "Patient's name"); need("age", "Age"); need("mrNo", "MR No."); need("place", "Where it happened"); if (f.place === "Other") need("placeOther", "Where (specify)");
+    need("date", "Date"); need("time", "Time of the call"); need("event", "What happened");
+  }
+  if (f.event !== CB_FALSE) {
+    if (step === 1) { need("witnessed", "Was it witnessed?"); need("rhythm", "First rhythm"); need("leader", "Team leader"); }
+    if (step === 2) { need("rosc", "Was the patient revived?"); if (f.rosc === "Yes") { need("roscTime", "Time of ROSC"); need("after", "What happened next"); } }
+  }
+  if (step === 2) { need("reporterName", "Your name"); need("reporterDesig", "Your designation"); }
+  return miss;
+}
+/* The first thing stopping this step, in words, or "". */
+function cbProblem(f, step) {
+  const miss = cbMissing(f, step);
+  if (miss.length) return "Please fill in: " + miss.slice(0, 4).join(", ") + (miss.length > 4 ? " and " + (miss.length - 4) + " more" : "") + ".";
+  if (step === 0 && Date.parse(f.date + "T" + f.time + ":00+05:00") > Date.now() + 5 * 60e3) return "That date and time are in the future. Please check them.";
+  if (f.event !== CB_FALSE) for (const [k, l, st] of [["arrived", "Team arrived", 1], ["cprStart", "CPR started", 1], ["adrenaline", "First adrenaline", 1], ["cprStop", "CPR stopped", 1], ["roscTime", "Time of ROSC", 2]])
+    if (st === step && (k !== "roscTime" || f.rosc === "Yes") && cbMins(f.time, f[k]) > 720) return `“${l}” (${f[k]}) is before the call (${f.time}). Please check the times.`;
+  return "";
+}
+/* What gets saved: answers left over from a changed choice (a false alarm, not revived) are dropped. */
+function cbClean(f) {
+  const x = Object.fromEntries(CB_KEYS.map(k => [k, String(f[k] || "").trim()]));
+  if (x.place !== "Other") x.placeOther = "";
+  if (x.event === CB_FALSE) for (const k of ["witnessed", "rhythm", "arrived", "cprStart", "adrenaline", "shocks", "cprStop", "leader", "team", "rosc", "roscTime", "after"]) x[k] = "";
+  if (x.rosc === "No") { x.roscTime = ""; x.after = "Died"; }
+  return x;
+}
+const cbMins = (a, b) => { const m = t => +t.slice(0, 2) * 60 + +t.slice(3, 5); return a && b ? (m(b) - m(a) + 1440) % 1440 : null; }; // past midnight is fine
+const cbAfterCall = (x, t) => { const n = cbMins(x.time, t); return !t ? "" : t + (n !== null && n <= 720 ? " (" + n + " min after the call)" : ""); };
+const cbPlace = x => x.place === "Other" ? x.placeOther || "Other" : x.place;
+function cbRows(x) {
+  const arrest = x.event !== CB_FALSE;
+  return [["Patient's name", x.personName], ["Age", x.age], ["Sex", x.sex], ["MR No.", x.mrNo], ["Where it happened", cbPlace(x)], ["Date", irFmtDate(x.date)], ["Time of the call", x.time], ["What happened", x.event],
+    ...(arrest ? [["Witnessed", x.witnessed], ["First rhythm", x.rhythm], ["Team arrived", cbAfterCall(x, x.arrived)], ["CPR started", cbAfterCall(x, x.cprStart)], ["First adrenaline", cbAfterCall(x, x.adrenaline)], ["Shocks given", x.shocks], ["CPR stopped", cbAfterCall(x, x.cprStop)],
+      ["Team leader", x.leader], ["Team members", x.team], ["Revived (ROSC)", x.rosc + (x.roscTime ? " · " + cbAfterCall(x, x.roscTime) : "")], ["What happened next", x.after]] : []),
+    ["Remarks", x.remarks], ["Reported by", (x.reporterName || "") + (x.reporterDesig ? ", " + x.reporterDesig : "")], ["Submitted", x.createdAt ? new Date(x.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Karachi" }) : ""]];
+}
+const cbCounts = x => x.status !== "void" && x.event !== CB_FALSE;
+function cbTotals(list, ym) {
+  const all = list.filter(x => String(x.date || "").startsWith(ym)), ev = all.filter(cbCounts), rosc = ev.filter(x => x.rosc === "Yes").length;
+  return { events: ev.length, rosc, pct: ev.length ? Math.round(rosc / ev.length * 1000) / 10 : null, left: all.length - ev.length };
+}
+/* Two people may report the same call: same day with the same MR No., or the same place within 30 minutes. */
+function cbTwin(x, list) {
+  const mr = v => { const d = String(v || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return /\d/.test(d) ? d : ""; };
+  const near = y => { const n = cbMins(x.time, y.time); return n !== null && Math.min(n, 1440 - n) <= 30; };
+  return !cbCounts(x) ? null : list.find(y => y.id !== x.id && cbCounts(y) && y.date === x.date && (mr(x.mrNo) && mr(y.mrNo) ? mr(x.mrNo) === mr(y.mrNo) : cbPlace(x) === cbPlace(y) && near(y))) || null;
+}
+const irSwitch = () => { const n = l => { const c = app.isAdmin ? (l || []).filter(x => x.status === "new").length : 0; return c ? ` <span class="count">${c}</span>` : ""; };
+  return `<div class="seg ir-switch" role="group" aria-label="Which form">${[["ir", "Incident report", "alert", state.incidents], ["cb", "Code Blue", "pulse", state.codeBlues]].map(([k, l, i, list]) => `<button type="button" data-act="ir-form" data-f="${k}" id="irf-${k}" aria-pressed="${state.irForm === k}">${ic(i, 16)} ${l}${n(list)}</button>`).join("")}</div>`; };
+const cbPill = x => `<span class="pill ${x.status === "checked" ? "done" : x.status === "new" ? "warn" : "cancelled"}">${esc(CB_STATUS[x.status] || x.status)}</span>`;
+const cbResult = x => x.event === CB_FALSE ? "False alarm" : x.event + (x.rosc === "Yes" ? " · revived" : " · not revived");
+function renderCodeBlue() {
+  const f = cbState(), list = state.codeBlues, step = Math.min(2, Math.max(0, f.step || 0)), arrest = f.event !== CB_FALSE;
+  const txt = (k, label, opt = {}) => `<div class="field${opt.wide ? " ir-wide" : ""}"><label for="cb-${k}">${label}</label>${opt.area ? `<textarea class="plain" id="cb-${k}" data-bind="cb.${k}" rows="2" maxlength="2000">${esc(f[k])}</textarea>` : `<input type="${opt.type || "text"}" id="cb-${k}" data-bind="cb.${k}" value="${esc(f[k])}" maxlength="${opt.max || 120}"${opt.num ? ` inputmode="numeric"` : ""}>`}${opt.unknown ? `<span class="ir-quick"><button type="button" class="chip-btn" data-act="cb-fill" data-k="${k}">Unknown</button></span>` : ""}</div>`;
+  const time = (k, label) => `<div class="field"><label for="cb-${k}">${label}</label><input type="time" id="cb-${k}" data-bind="cb.${k}" value="${esc(f[k])}"></div>`;
+  const pick = (k, label, opts) => `<div class="field ir-wide"><span class="lab" id="cbl-${k}">${label}</span><div class="ir-radios cb-pick" role="radiogroup" aria-labelledby="cbl-${k}">${opts.map((v, i) => `<label class="check"><input type="radio" name="cb-${k}" id="cb-${k}-${i}" data-bind="cb.${k}" value="${esc(v)}" ${f[k] === v ? "checked" : ""}> ${esc(v)}</label>`).join("")}</div></div>`;
+  const now = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 7), ym = state.cbMonth || now, months = [...new Set([now, ym, ...(list || []).map(x => String(x.date || "").slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m))])].sort().reverse();
+  const tot = cbTotals(list || [], ym), shown = (list || []).filter(x => !app.isAdmin || String(x.date || "").startsWith(ym)), view = state.cbView && list ? list.find(x => x.id === state.cbView) : null;
+  return `${irSwitch()}<div class="grid2">
+  ${app.isAdmin ? `<section class="panel" style="grid-column:1/-1" id="cb-totals"><h2>Code Blue totals</h2>
+    <div class="btns"><label class="check">Month <select id="cb-month" data-bind="cbMonth">${months.map(m => `<option value="${m}" ${m === ym ? "selected" : ""}>${esc(monthLabel(m))}</option>`).join("")}</select></label></div>
+    <div class="ck-tiles cb-tiles"><div class="tile"><b>${tot.events}</b><span>events</span></div><div class="tile"><b>${tot.rosc}</b><span>revived (ROSC)</span></div><div class="tile"><b>${tot.pct === null ? "–" : tot.pct + "%"}</b><span>ROSC rate</span></div></div>
+    <p class="muted small">These are the Code Blue figures for the MSA KPIs.${tot.left ? ` ${tot.left} report${tot.left === 1 ? " is" : "s are"} left out (false alarm or not counted).` : ""}</p></section>` : ""}
+  <form class="panel" style="grid-column:1/-1" id="cb-form" novalidate><h2>Report a Code Blue</h2>
+    <p class="muted small">One report for each call, filled in by the team leader after the event. Only you and the coordinators can see it. Saved on this device as you go.</p>
+    <ol class="ir-steps cb-steps" aria-label="Steps">${CB_STEPS.map((st, i) => `<li class="${i < step ? "done" : i === step ? "on" : ""}"${i === step ? ` aria-current="step"` : ""}><button type="button" data-act="cb-step" data-step="${i}" ${i > step ? "disabled" : ""}><span class="n">${i < step ? ic("check", 14) : i + 1}</span><span>${st[0]}</span></button></li>`).join("")}</ol>
+    <h3 class="ir-step-title">Step ${step + 1} of 3: ${CB_STEPS[step][1]}</h3>
+    ${step === 0 ? `<div class="ir-grid">${txt("personName", "Patient's name", { unknown: true })}${txt("mrNo", "MR No.", { max: 40, unknown: true })}${txt("age", "Age", { max: 20, unknown: true })}
+        <div class="field"><label for="cb-place">Where it happened</label><select id="cb-place" data-bind="cb.place"><option value="">Choose the area</option>${CB_PLACES.map(v => `<option ${f.place === v ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
+        ${f.place === "Other" ? txt("placeOther", "Where (specify)") : ""}<div class="field"><label for="cb-date">Date</label><input type="date" id="cb-date" data-bind="cb.date" value="${esc(f.date)}"></div>${time("time", "Time of the call")}</div>
+      ${pick("sex", `Sex <span class="muted">(optional)</span>`, ["Male", "Female"])}${pick("event", "What happened", CB_EVENTS)}`
+    : step === 1 ? (!arrest ? `<p class="note">You marked this as a false alarm, so there is nothing to fill in here.</p>` : `${pick("witnessed", "Was it witnessed?", ["Yes", "No"])}${pick("rhythm", "First rhythm", CB_RHYTHMS)}
+      <div class="ir-grid">${txt("leader", "Team leader")}${txt("team", `Team members <span class="muted">(optional)</span>`, { max: 400 })}</div>
+      <div class="cb-times"><h3>Times <span class="muted small">(leave blank if not known)</span></h3><div class="ir-grid">${time("arrived", "Team arrived")}${time("cprStart", "CPR started")}${time("adrenaline", "First adrenaline")}${time("cprStop", "CPR stopped")}${txt("shocks", "Shocks given", { max: 10, num: true })}</div></div>`)
+    : `${arrest ? `${pick("rosc", "Was the patient revived? (ROSC)", ["Yes", "No"])}${f.rosc === "Yes" ? `<div class="ir-grid">${time("roscTime", "Time of ROSC")}</div>${pick("after", "What happened next", CB_AFTER)}` : f.rosc === "No" ? `<p class="muted small">Will be recorded as died.</p>` : ""}` : `<p class="note">False alarm: this won't count as a Code Blue event.</p>`}
+      ${txt("remarks", `Remarks <span class="muted">(optional)</span>`, { area: true, wide: true })}
+      <details class="cb-check"><summary>Check what you've entered</summary><dl class="ir-dl">${cbRows({ ...cbClean(f), createdAt: 0 }).filter(r => r[1] && !/^(Reported by|Submitted)$/.test(r[0])).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+      <div class="ir-grid">${txt("reporterName", "Your name")}${txt("reporterDesig", "Your designation")}</div>
+      <label class="check"><input type="checkbox" id="cb-confirm" data-bind="cb.confirm" ${f.confirm ? "checked" : ""}> I confirm this report records facts only and is complete to the best of my knowledge.</label>`}
+    <div class="btns ir-nav">${step ? `<button class="btn" type="button" data-act="cb-step" data-step="${step - 1}" id="cb-back">Back</button>` : ""}
+      ${step < 2 ? `<button class="btn primary" type="button" data-act="cb-next" id="cb-next">Next: ${CB_STEPS[step + 1][0]}</button>` : `<button class="btn primary" type="button" data-act="cb-submit" id="cb-submit" ${app.busy ? "disabled" : ""}>Submit report</button>`}
+      <button class="btn ghost" type="button" data-act="cb-clear" id="cb-clear">Clear the form</button></div>
+  </form>
+  <section class="panel" style="grid-column:1/-1" id="cb-list"><h2>${app.isAdmin ? "All Code Blue reports" : "My Code Blue reports"}</h2>
+    ${app.isAdmin && shown.length ? `<div class="btns"><button class="btn" data-act="cb-excel" id="cb-excel">${ic("download")} Download ${esc(monthLabel(ym))} (Excel)</button></div>` : ""}
+    ${state.cbErr ? `<p class="note bad">Code Blue reports couldn't be loaded. If this continues, the coordinator needs to publish the latest Firebase rules.</p>`
+      : list === null ? `<div class="skel" role="status" aria-label="Loading reports"><span class="sk"></span><span class="sk sk-s"></span></div>` : !shown.length ? `<div class="empty sm" data-icon="shield"><p>${app.isAdmin ? "No Code Blue reports in " + esc(monthLabel(ym)) + "." : "You haven't reported a Code Blue. Reports you send appear here."}</p></div>`
+      : `<div class="list">${shown.map(x => `<button class="item ir-item rq irs-${x.status === "new" ? "new" : "closed"}" data-act="cb-open" data-id="${esc(x.id)}"><div class="head"><b>${esc(x.ref || x.id)}</b>${cbPill(x)}</div>
+          <span class="small">${esc(irFmtDate(x.date))} ${esc(x.time)} · ${esc(cbPlace(x))} · ${esc(x.personName)}</span><span class="small"><b>${esc(cbResult(x))}</b></span>
+          ${app.isAdmin ? `<span class="muted small">Reported by ${esc(x.reporterName)}${cbTwin(x, list) ? ` · <b class="cb-twin">May be the same call as ${esc(cbTwin(x, list).ref)}</b>` : ""}</span>` : ""}</button>`).join("")}</div>`}
+  </section>
+  ${view ? renderCodeBlueView(view) : ""}</div>`;
+}
+function cbNoteInit() { const x = (state.codeBlues || []).find(i => i.id === state.cbView); if (x && (!state.cbNote || state.cbNote.id !== x.id)) state.cbNote = { id: x.id, comments: x.headComments || "", status: x.status === "new" ? "checked" : x.status }; return state.cbNote; }
+function renderCodeBlueView(x) {
+  const note = app.isAdmin ? cbNoteInit() : null, twin = app.isAdmin ? cbTwin(x, state.codeBlues) : null;
+  return `<div class="pop-back" data-act="cb-close"></div><div class="pop ir-view" role="dialog" aria-modal="true" aria-labelledby="cb-view-title">
+    <h2 id="cb-view-title">${esc(x.ref)} ${cbPill(x)}</h2>
+    ${twin ? `<p class="note">This may be the same call as <b>${esc(twin.ref)}</b> (${esc(twin.time)}, ${esc(cbPlace(twin))}, by ${esc(twin.reporterName)}). If it is, mark one of them “Not counted”.</p>` : ""}
+    <dl class="ir-dl">${cbRows(x).filter(r => r[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    ${note ? `<div class="field"><label for="cb-status">Status</label><select id="cb-status" data-bind="cbNote.status"><option value="checked" ${note.status === "checked" ? "selected" : ""}>Checked: count it</option><option value="void" ${note.status === "void" ? "selected" : ""}>Not counted (duplicate or mistake)</option></select></div>
+      <div class="field"><label for="cb-comments">Coordinator's comments</label><textarea class="plain" id="cb-comments" data-bind="cbNote.comments" rows="2" maxlength="4000">${esc(note.comments)}</textarea></div>`
+      : x.headComments ? `<p class="small"><b>Coordinator's comments:</b> ${esc(x.headComments)}</p>` : ""}
+    <div class="btns">${note ? `<button class="btn primary" data-act="cb-save" data-id="${esc(x.id)}" id="cb-save" ${app.busy ? "disabled" : ""}>Save</button>` : ""}<button class="btn" data-act="cb-print" data-id="${esc(x.id)}" id="cb-print">Print / save as PDF</button><button class="btn ghost" data-act="cb-close" id="cb-close">Close</button></div>
+  </div>`;
 }
 /* ---------- expected staff: who should be on the app, and who hasn't registered yet ---------- */
 const NAME_SKIP = new Set(["dr", "doctor", "muhammad", "mohammad", "muhammed", "syed", "syeda", "sheikh", "shaikh", "mir", "khawaja", "ul", "un", "ur", "ud", "al"]);
@@ -3026,7 +3172,7 @@ function renderTabs() {
   const t = [["board", "Hospital roster", "Roster", "roster", ""], ["mine", me() || !app.canEdit ? "My roster" : "Edit rosters", me() || !app.canEdit ? "Mine" : "Edit", "user", unsavedCount() ? `<span class="count soft" title="Unsaved changes">•</span>` : ""],
     ["changes", "Swaps & changes", "Swaps", "swap", badge(pend)], ["consultants", "Consultants", "OPD", "steth", ""]];
   if (leaveTabOn()) { const waiting = leaveList().filter(l => l.status === "pending" && l.uid !== app.uid && ((myHodGroups().includes(l.group) && l.hodUid === app.uid) || (app.isAdmin && (l.type === "emergency" || !l.hodUid)))).length; t.push(["leave", "Leave", "Leave", "leave", badge(waiting)]); }
-  if (!app.sample) { const nNew = app.isAdmin && state.incidents ? state.incidents.filter(x => x.status === "new").length : 0; t.push(["incident", "Incident report", "Incident", "alert", badge(nNew)]); }
+  if (!app.sample) { const nNew = app.isAdmin ? [...(state.incidents || []), ...(state.codeBlues || [])].filter(x => x.status === "new").length : 0; t.push(["incident", "Incidents & Code Blue", "Incident", "alert", badge(nNew)]); }
   if (app.canEdit || app.sample) t.push(["checks", "Checks", "Checks", "checks", badge(issues)]);
   if (app.isAdmin && !app.sample) t.push(["team", "Team", "Team", "team", badge(pendingDoctors().length)]);
   if (!app.sample) t.push(["roll", "Nominal roll", "Roll", "list", ""]);
@@ -3814,6 +3960,36 @@ const actions = {
     if (ok) waSend(win, to, "Assalam o Alaikum " + docName(to) + ", you've been allotted the " + SHIFT[c].name + " duty (" + SHIFT[c].time + ") on " + fmtDate(date) + " in " + dept + " to cover " + (l.name || docName(l.uid)) + "'s leave, by " + docName(app.uid) + " on the Eastridge duty roster."); else waAbort(win);
   },
   "show-past"() { state.showPast = !state.showPast; render(); },
+  "ir-form"(b) { state.irForm = b.dataset.f; render(); },
+  "cb-fill"(b) { cbState()[b.dataset.k] = "Unknown"; cbSaveDraft(); render(); },
+  "cb-clear"() { if (!confirm("Clear everything you've typed in this form?")) return; state.cb = cbBlank(); cbSaveDraft(); render(); },
+  "cb-step"(b) { const f = cbState(), to = +b.dataset.step; if (to > (f.step || 0)) return; f.step = to; cbSaveDraft(); render(); $("#cb-form").scrollIntoView({ behavior: "smooth", block: "start" }); },
+  "cb-next"() { const f = cbState(), bad = cbProblem(f, f.step || 0); if (bad) { toast(bad); return; } f.step = (f.step || 0) + 1; cbSaveDraft(); render(); $("#cb-form").scrollIntoView({ behavior: "smooth", block: "start" }); },
+  async "cb-submit"() {
+    const f = cbState();
+    for (let st = 0; st < 3; st++) { const bad = cbProblem(f, st); if (bad) { f.step = st; cbSaveDraft(); render(); toast(bad); return; } }
+    if (!f.confirm) { toast("Tick the confirmation box at the bottom to submit."); return; }
+    const ref = "CB-" + f.date.replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(), at = app.db.collection("codeblues").doc();
+    const ok = await guarded(() => dbCall(() => at.set({ ref, status: "new", reportedBy: app.uid, createdAt: Date.now(), ...cbClean(f) })), "Code Blue report " + ref + " submitted. Thank you.");
+    // on a slow connection the report is already queued on this device: clear the form so it isn't sent twice
+    if (ok || (app.offline && (state.codeBlues || []).some(x => x.id === at.id))) { state.cb = cbBlank(); cbSaveDraft(); render(); $("#cb-list").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  },
+  "cb-open"(b) { state.cbView = b.dataset.id; state.cbNote = null; render(); },
+  "cb-close"() { state.cbView = null; state.cbNote = null; render(); },
+  "cb-print"(b) { const x = (state.codeBlues || []).find(i => i.id === b.dataset.id); if (x) printReport(x, "CODE BLUE REPORT", CB_STATUS[x.status] || x.status, `<table>${cbRows(x).map(([k, v]) => printRow(k, v)).join("")}${printRow("Coordinator's comments", x.headComments)}</table>`, "Code Blue report"); },
+  async "cb-save"(b) {
+    const n = cbNoteInit(); if (!n) return;
+    if (await guarded(() => dbCall(() => app.db.collection("codeblues").doc(b.dataset.id).update({ status: n.status, headComments: String(n.comments || "").trim(), reviewedBy: app.uid, reviewedAt: Date.now() })), "Saved.")) actions["cb-close"]();
+  },
+  async "cb-excel"() {
+    try {
+      const XLSX = await loadXLSX(), ym = $("#cb-month").value, list = (state.codeBlues || []).filter(x => String(x.date || "").startsWith(ym)), t = cbTotals(list, ym);
+      const head = ["Ref", "Status", "Counted", ...cbRows({}).map(r => r[0]), "Coordinator's comments"];
+      const rows = list.map(x => { const v = Object.fromEntries(cbRows(x)); return head.map(h => h === "Ref" ? x.ref : h === "Status" ? CB_STATUS[x.status] : h === "Counted" ? (cbCounts(x) ? "Yes" : "No") : h === "Coordinator's comments" ? x.headComments || "" : v[h] || ""); });
+      const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([head, ...rows]); ws["!cols"] = head.map(() => ({ wch: 22 }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Code Blue", monthLabel(ym)], ["Events", t.events], ["Revived (ROSC)", t.rosc], ["ROSC rate %", t.pct === null ? "" : t.pct]]), "Totals"); XLSX.utils.book_append_sheet(wb, ws, "Reports"); XLSX.writeFile(wb, "Eastridge-Code-Blue-" + ym + ".xlsx");
+    } catch (e) { toast("Couldn't make the Excel file: " + (e.message || e)); }
+  },
   "ir-fill"(b) { const f = irState(); f[b.dataset.k] = b.dataset.v; irSaveDraft(); render(); },
   "ir-clear"() { if (!confirm("Clear everything you've typed in this form?")) return; state.ir = irBlank(); state.irFiles = []; irSaveDraft(); irSaveFiles(); render(); },
   "ir-file-del"(b) { state.irFiles = irFiles().filter(x => x.id !== b.dataset.id); irSaveFiles(); render(); },
@@ -4271,7 +4447,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const fn = actions[b.dataset.act]; if (fn) { e.preventDefault(); fn(b, e); }
 });
-const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), "ir.involvesOther", "irNote.comments", "csQ", "teamQ", "rollQ", "boardQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
+const LIVE_BINDS = new Set(["ab.note", "cpPaste", "lv.reason", ...IR_TEXT.map(x => "ir." + x[0]), ...CB_TEXT.map(k => "cb." + k), "cbNote.comments", "ir.involvesOther", "irNote.comments", "csQ", "teamQ", "rollQ", "boardQ", "extPrompt.reason", "staffPaste", "msaDraft", "fbDraft", "deptPaste", "annDraft.text", "pushDraft.title", "pushDraft.body", "auth.email", "auth.password", "pasteText", "profile.name", "profile.dept", "profile.phone", "profile.newName", "profile.newPhone", "form.note"]);
 document.addEventListener("input", e => {
   if (e.target.dataset && e.target.dataset.abField) { const [id, k] = e.target.dataset.abField.split("|"), a = state.absences[id] || {}; (state.abClose[id] ||= { leave: "none", days: a.type === "absent" ? "1" : "0.5", note: "" })[k] = e.target.value; if (k !== "note") render(); return; }
   if (e.target.dataset && e.target.dataset.cp !== undefined) { (state.cpEdits ||= {})[e.target.dataset.cp] = e.target.value; return; }
@@ -4280,6 +4456,7 @@ document.addEventListener("input", e => {
   if (path.startsWith("irNote.")) irNoteInit();
   setBind(path, el.value);
   if (path.startsWith("ir.")) irSaveDraft();
+  if (path.startsWith("cb.")) cbSaveDraft();
   if (path === "pasteText") { const b = $("#read-paste"); if (b) b.disabled = !canAct() || !el.value.trim(); }
   if (path === "deptPaste") { const b = $("#dept-read-paste"); if (b) b.disabled = app.busy || !el.value.trim(); }
   if (path === "boardQ") state.boardPick = "";
@@ -4313,6 +4490,7 @@ document.addEventListener("change", async e => {
   setBind(path, el.type === "checkbox" ? el.checked : el.value);
   if (path === "form.colleague") state.form.take = "";
   if (path.startsWith("ir.")) irSaveDraft();
+  if (path.startsWith("cb.")) cbSaveDraft();
   if (path === "editFor") state.upload = null;
   if (!LIVE_BINDS.has(path)) render();
 });
@@ -5059,6 +5237,7 @@ function stopLive() {
   [unsubDoctors, unsubRosters, unsubRequests, unsubContact, unsubPending, unsubPrevOwn, unsubExt, unsubCover, unsubMyReqs].forEach(u => u && u()); unsubCover = null; unsubMyReqs = null; state.cover = {}; state.myReqs = [];
   if (unsubStaff) unsubStaff(); unsubStaff = null; state.staff = null;
   if (unsubIncidents) unsubIncidents(); unsubIncidents = null; state.incidents = null; state.irView = null;
+  if (unsubCodeBlues) unsubCodeBlues(); unsubCodeBlues = null; state.codeBlues = null; state.cbView = null; state.cbErr = false;
   stopLeaves();
   unsubDoctors = unsubRosters = unsubRequests = unsubContact = unsubPending = unsubPrevOwn = unsubExt = null; state.contact = null; state.contactLoaded = false; state.extended = {};
   state.pending = []; logMonth = null; rosterSnap = {}; prevOwn = null;

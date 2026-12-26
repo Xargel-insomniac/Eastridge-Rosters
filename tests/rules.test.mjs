@@ -111,6 +111,19 @@ await t("reporter reads their evidence", as("amy").doc("incidents/i1/files/f1").
 await t("colleague can't read the evidence", as("ben").doc("incidents/i1/files/f1").get(), false);
 await t("coordinator reads the evidence", as("boss").collection("incidents/i1/files").get(), true);
 await t("reporter can't change evidence", as("amy").doc("incidents/i1/files/f1").update({ data: "Zm9v" }), false);
+const CB = (by, extra = {}) => ({ ref: "CB-1", status: "new", reportedBy: by, date: `${M}-03`, personName: "Mr X", event: "Cardiac arrest", rosc: "Yes", remarks: "", createdAt: 1, ...extra });
+await t("doctor submits a Code Blue report", as("amy").doc("codeblues/c1").set(CB("amy")), true);
+await t("a false alarm has no ROSC answer", as("amy").doc("codeblues/c2").set(CB("amy", { event: "False alarm (no arrest)", rosc: "" })), true);
+await t("Code Blue: not as someone else", as("amy").doc("codeblues/c3").set(CB("ben")), false);
+await t("Code Blue: an arrest needs the ROSC answer", as("amy").doc("codeblues/c3").set(CB("amy", { rosc: "" })), false);
+await t("Code Blue: can't arrive already checked", as("amy").doc("codeblues/c3").set(CB("amy", { status: "checked" })), false);
+await t("Code Blue: pending account can't submit", as("pat").doc("codeblues/c3").set(CB("pat")), false);
+await t("doctor reads their own Code Blue reports", as("amy").collection("codeblues").where("reportedBy", "==", "amy").get(), true);
+await t("doctor can't read a colleague's Code Blue report", as("ben").doc("codeblues/c1").get(), false);
+await t("doctor can't list all Code Blue reports", as("ben").collection("codeblues").get(), false);
+await t("doctor can't change a submitted Code Blue report", as("amy").doc("codeblues/c1").update({ rosc: "No" }), false);
+await t("coordinator reads all Code Blue reports", as("boss").collection("codeblues").orderBy("createdAt", "desc").get(), true);
+await t("coordinator checks a Code Blue report", as("boss").doc("codeblues/c1").update({ status: "checked", headComments: "ok" }), true);
 // ---- leave ----
 await env.withSecurityRulesDisabled(async c => { await c.firestore().doc("settings/contact").set({ hods: { medicine: "ben" } }, { merge: true }); await c.firestore().doc("doctors/carl").set({ uid: "carl", name: "Dr Carl", approved: true }); });
 const LV = (by, extra = {}) => ({ uid: by, name: "x", group: "medicine", hodUid: "ben", type: "casual", from: "2026-12-01", to: "2026-12-03", reason: "Wedding", status: "pending", relief: {}, createdAt: 1, ...extra });
