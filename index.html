@@ -2747,7 +2747,7 @@ function printIncident(x, files = []) {
 }
 /* ---------- Code Blue reports: one per resuscitation, saved in codeblues/ ----------
    Private like incident reports: the person who reported sees their own, coordinators see all. The monthly totals are the
-   two figures the MSA KPIs need (events, and events with ROSC). False alarms and reports marked "not counted" are left out. */
+   monthly totals (events, and events with ROSC). False alarms and reports marked "not counted" are left out. */
 const CB_EVENTS = ["Cardiac arrest", "Respiratory arrest", "False alarm (no arrest)"], CB_FALSE = CB_EVENTS[2];
 const CB_PLACES = ["ER", "IPD-1 / Gynae", "IPD-1 / NICU (Paediatrics)", "IPD-2 (Medicine) / Dialysis", "OT / IPD-4 (Surgery)", "ICU / HDU", "OPD", "Radiology", "Other"];
 const CB_RHYTHMS = ["Asystole", "PEA", "VF / pulseless VT", "Other", "Not known"];
