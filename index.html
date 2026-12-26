@@ -1947,6 +1947,7 @@ function policyDue() {
 const VAPID_PUBLIC = "BCIGcIeYCWVTwPN9ZqPfk7IPG9r9U7f5OyY1gICp0WlRt4zTGlTLq1d-pWix1djS1e6jdOrcOML3dTNItpZKj9M";
 const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const isIos = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPads say they're a Mac
+const isSamsung = () => /SamsungBrowser/.test(navigator.userAgent);
 const iosNeedsHome = () => isIos() && !navigator.standalone;
 const pushAllowed = () => { let off = false; try { off = localStorage.getItem("push-off") === "1"; } catch (_) {} return pushOk() && Notification.permission === "granted" && !off; };
 async function pushSubDoc(sub) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint))); return app.uid + "_" + [...h.slice(0, 12)].map(b => b.toString(16).padStart(2, "0")).join(""); }
@@ -1984,17 +1985,20 @@ async function savePush() {
 const pushDue = () => !app.sample && app.phase === "app" && !!app.uid && app.pushChecked && !app.pushOn && !state.pushSkip && !mustCompleteProfile() && !document.body.classList.contains("welcoming");
 function renderPushGate() {
   if (!pushDue()) return "";
-  const ok = pushOk(), denied = ok && Notification.permission === "denied", ios = isIos(), home = navigator.standalone || matchMedia("(display-mode: standalone)").matches, android = /Android/.test(navigator.userAgent);
-  const text = !ok ? (iosNeedsHome() ? `<p>On iPhone, notifications only work from the Home Screen app:</p><ol class="small"><li>Tap the Share button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Open Eastridge from your Home Screen and turn notifications on.</li></ol>`
+  const ok = pushOk(), denied = ok && Notification.permission === "denied", ios = isIos(), home = navigator.standalone || matchMedia("(display-mode: standalone)").matches, android = /Android/.test(navigator.userAgent), samsung = isSamsung();
+  // Apps installed with Samsung's browser never show the question, and nothing arrives even when allowed by hand (SamsungInternet/support#123)
+  const useChrome = android && samsung && home, offerChrome = useChrome || (android && (samsung || home) && state.pushAsk === "asking");
+  const text = useChrome ? `<p>This app was added with Samsung's browser, which doesn't let notifications through. Use Chrome instead:</p><ol class="small"><li>Tap <b>Open in Chrome</b> and sign in.</li><li>Tap <b>Turn on notifications</b>, then <b>Allow</b>.</li><li>In Chrome's menu (⋮), tap <b>Add to Home screen</b>.</li><li>Delete this old Eastridge icon.</li></ol><p class="muted small">If the button does nothing, open Chrome and type <b>${esc(location.host)}</b></p>`
+    : !ok ? (iosNeedsHome() ? `<p>On iPhone, notifications only work from the Home Screen app:</p><ol class="small"><li>Tap the Share button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Open Eastridge from your Home Screen and turn notifications on.</li></ol>`
       : ios ? `<p>This iPhone's software is too old for notifications. Open <b>Settings → General → Software Update</b> and install iOS 16.4 or newer, then open the app again.</p>`
       : `<p>This browser can't receive notifications. Open the app in <b>Chrome</b> (Android or computer) or <b>Safari</b> (iPhone). If you opened it from WhatsApp, use the menu to open it in your browser.</p>`)
     : denied ? `<p>Notifications are blocked on this device. To allow them:</p><ol class="small">${ios ? `<li>Open your iPhone's <b>Settings → Notifications → Eastridge Roster</b>.</li><li>Turn on <b>Allow Notifications</b>.</li><li>Close this app fully and open it again.</li>`
         : android ? `<li>${home ? "Press and hold the Eastridge icon on your phone and tap <b>App info</b> (or ⓘ)." : "Tap the icon to the left of the web address, then <b>Permissions</b>."}</li><li>Tap <b>Notifications</b> and choose <b>Allow</b>.</li><li>Still blocked? In your phone's Settings, open <b>Apps → Chrome → Notifications</b> and turn them on.</li><li>Come back here and tap <b>Check again</b>.</li>`
         : `<li>Click the icon to the left of the web address.</li><li>Set <b>Notifications</b> to <b>Allow</b>.</li><li>Come back here and choose <b>Check again</b>.</li>`}</ol>`
-    : `<p>The MSA office sends urgent duty news (shortages, roster changes, approvals) as phone notifications. Turn them on to use the app.</p>${state.pushAsk ? `<p class="note warn" role="status" id="pg-note">${state.pushAsk === "asking" ? `Choose <b>Allow</b> when your phone asks. If no question appears, ${ios ? "close the app fully and open it again" : "tap the bell or the icon next to the web address and allow notifications there"}.` : "Notifications weren't allowed yet. Tap the button again and choose <b>Allow</b>."}</p>` : ""}`;
+    : `<p>The MSA office sends urgent duty news (shortages, roster changes, approvals) as phone notifications. Turn them on to use the app.</p>${state.pushAsk ? `<p class="note warn" role="status" id="pg-note">${state.pushAsk === "asking" ? `Choose <b>Allow</b> when your phone asks. If no question appears, ${ios ? "close the app fully and open it again" : offerChrome ? "tap <b>Open in Chrome</b> and turn notifications on there" : "tap the bell or the icon next to the web address and allow notifications there"}.` : "Notifications weren't allowed yet. Tap the button again and choose <b>Allow</b>."}</p>` : ""}`;
   return `<div class="pop-back"></div><div class="pop push-gate" role="alertdialog" aria-modal="true" aria-labelledby="pg-title">
-    <div class="pop-icon ok-icon" aria-hidden="true">${ic("bell", 24)}</div><h2 id="pg-title">Turn on notifications to continue</h2>${text}
-    <div class="btns">${ok && !denied ? `<button class="btn primary" data-act="push-on" id="pg-on">${ic("bell", 15)} Turn on notifications</button>` : `<button class="btn primary" data-act="push-check" id="pg-check">Check again</button>`}
+    <div class="pop-icon ok-icon" aria-hidden="true">${ic("bell", 24)}</div><h2 id="pg-title">${useChrome ? "Open Eastridge in Chrome" : "Turn on notifications to continue"}</h2>${text}
+    <div class="btns">${offerChrome ? `<a class="btn primary" id="pg-chrome" href="intent://${esc(location.host)}/#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>` : ""}${useChrome ? "" : ok && !denied ? `<button class="btn ${offerChrome ? "" : "primary"}" data-act="push-on" id="pg-on">${ic("bell", 15)} Turn on notifications</button>` : `<button class="btn primary" data-act="push-check" id="pg-check">Check again</button>`}
       ${app.isAdmin ? `<button class="btn" data-act="push-skip" id="pg-skip">Not now</button>` : ""}<button class="btn ghost" data-act="signout" id="pg-out">Sign out</button></div></div>`;
 }
 function pushButton(primary) {
@@ -4606,7 +4610,7 @@ const isStandalone = () => { try { return matchMedia("(display-mode: standalone)
 const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function installDismissed() { try { return localStorage.getItem("install-dismissed") === "1"; } catch (_) { return false; } }
 function renderInstall() {
-  if (app.sample || isStandalone() || installDismissed() || inAppBrowser() || !(app.phase === "app" || app.phase === "auth")) return "";
+  if (app.sample || isStandalone() || installDismissed() || inAppBrowser() || isSamsung() || !(app.phase === "app" || app.phase === "auth")) return "";
   const ios = isIOS() && !installEvent;
   if (!installEvent && !ios) return "";
   return `<div class="install"><img src="assets/icon-192.png" alt="" width="44" height="44"><div class="install-text"><b>Install Eastridge Roster</b><span>${ios ? `Tap <b>Share</b> <svg width="14" height="14" viewBox="0 0 24 24" aria-label="Share icon"><path fill="currentColor" d="M12 2l4 4-1.4 1.4L13 5.8V15h-2V5.8L9.4 7.4 8 6zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z"/></svg> then <b>Add to Home Screen</b>.` : "Opens from your home screen like an app, and shows the last-loaded roster without internet."}</span></div>

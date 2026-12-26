@@ -117,6 +117,18 @@ const [h, s] = await Promise.all([race("s2")(boss), race("s3")(boss2)]);
   if (!(await p.isVisible(".push-gate"))) ok("allowing notifications opens the app even when the notification service fails"); else bad("still locked after allowing notifications");
   await p.evaluate(() => { window.__pushUp = true; });
   if (await until(async () => db0(async db => (await db.collection("pushsubs").get()).docs.some(d => d.data().endpoint.endsWith("/later"))), 12000)) ok("the device is connected by itself on the next try"); else bad("subscription never retried"); }
+// j: phones that never answer the question (apps added with Samsung's browser) are sent to Chrome
+const phone = (ua, home) => `Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 ${ua} Mobile Safari/537.36" });
+  Object.defineProperty(Notification, "permission", { get: () => window.__perm || "default" }); Notification.requestPermission = () => new Promise(() => {});
+  const mm = window.matchMedia.bind(window); window.matchMedia = q => q.includes("standalone") ? Object.assign(new EventTarget(), { matches: ${home}, media: q }) : mm(q);`;
+const chromeLink = async p => await p.isVisible("#pg-chrome") && /^intent:\/\/.*package=com\.android\.chrome;end$/.test(await p.getAttribute("#pg-chrome", "href"));
+for (const [name, ua, home, now] of [["Samsung app", "SamsungBrowser/31.0 Chrome/140", true, true], ["Samsung tab", "SamsungBrowser/31.0 Chrome/140", false, false], ["Chrome app", "Chrome/145.0", true, false]]) {
+  const p = await open("sana@example.com", true, phone(ua, home));
+  const before = await chromeLink(p); if (!now) { await p.click("#pg-on"); await p.waitForTimeout(500); }
+  if (before === now && await chromeLink(p) && await p.isVisible(".push-gate") && (await p.isVisible("#pg-on")) === !now) ok(name + ": offered Chrome when the question never comes"); else bad(name + ": no way forward");
+  await p.evaluate(() => { window.__perm = "granted"; window.dispatchEvent(new Event("focus")); }); await p.waitForTimeout(500);
+  if (!(await p.isVisible(".push-gate"))) ok(name + ": opens once notifications are allowed"); else bad(name + ": still locked after allowing");
+  await p.context().close(); }
 const subs = await db0(async db => (await db.collection("pushsubs").get()).size);
 if (subs >= 1) ok("an allowed device's subscription is saved for the coordinator to reach"); else bad("no pushsubs saved");
 console.log(errs.length ? errs.length + " FAILED" : "all passed"); await browser.close(); process.exit(errs.length ? 1 : 0);
