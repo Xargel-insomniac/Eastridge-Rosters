@@ -35,14 +35,41 @@ function encrypt(payload, p256dh, auth) {
   return Buffer.concat([head, asPublic, ct]);
 }
 
-async function send(sub, payload, privateKey) {
+async function send(sub, payload, privateKey, ttl = 86400) {
   const res = await fetch(sub.endpoint, { method: "POST", body: encrypt(payload, sub.p256dh, sub.auth),
-    headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "high",
+    headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: String(ttl), Urgency: "high",
       Authorization: `vapid t=${vapidJwt(sub.endpoint, privateKey)}, k=${VAPID_PUBLIC}` } });
   return res.status;
 }
 
 const str = v => (v && v.stringValue) || "";
+
+// Every device that turned notifications on.
+async function devices(auth) {
+  let subs = [], page = "";
+  do { // shortcut: reads every subscription each time; fine for a few hundred devices
+    const r = await fetch(`${FS}/pushsubs?pageSize=300${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: auth });
+    if (!r.ok) throw new Error("Couldn't read the device list (" + r.status + ")");
+    const j = await r.json();
+    subs.push(...(j.documents || []).map(d => ({ name: d.name, uid: str(d.fields.uid), at: Number((d.fields.at && (d.fields.at.integerValue || d.fields.at.doubleValue)) || 0), endpoint: str(d.fields.endpoint), p256dh: str(d.fields.p256dh), auth: str(d.fields.auth) })));
+    page = j.nextPageToken || "";
+  } while (page);
+  return subs;
+}
+
+async function deliver(subs, payloadFor, auth, privateKey, ttl) {
+  let sent = 0, gone = 0, failed = 0;
+  await Promise.all(subs.map(async s => {
+    try {
+      if (!PUSH_HOST.test(s.endpoint)) throw new Error("not a push service"); // never post to other sites
+      const st = await send(s, payloadFor(s), privateKey, ttl);
+      if (st >= 200 && st < 300) sent++;
+      else if (st === 404 || st === 410) { gone++; await fetch(`${FS.split("/v1/")[0]}/v1/${s.name}`, { method: "DELETE", headers: auth }); } // phone unsubscribed
+      else failed++;
+    } catch (e) { failed++; }
+  }));
+  return { sent, gone, failed, devices: subs.length };
+}
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
@@ -62,26 +89,10 @@ module.exports = async (req, res) => {
   if (!title || !text) return res.status(400).json({ error: "Write a title and a message" });
   const payload = JSON.stringify({ title, body: text, url: "/", tag: "msa-" + Date.now() });
 
-  let subs = [], page = "";
-  do { // shortcut: reads every subscription each time; fine for a few hundred devices
-    const r = await fetch(`${FS}/pushsubs?pageSize=300${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: auth });
-    if (!r.ok) return res.status(502).json({ error: "Couldn't read the device list (" + r.status + ")" });
-    const j = await r.json();
-    subs.push(...(j.documents || []).map(d => ({ name: d.name, endpoint: str(d.fields.endpoint), p256dh: str(d.fields.p256dh), auth: str(d.fields.auth) })));
-    page = j.nextPageToken || "";
-  } while (page);
-
-  let sent = 0, gone = 0, failed = 0;
-  await Promise.all(subs.map(async s => {
-    try {
-      if (!PUSH_HOST.test(s.endpoint)) throw new Error("not a push service"); // never post to other sites
-      const st = await send(s, payload, privateKey);
-      if (st >= 200 && st < 300) sent++;
-      else if (st === 404 || st === 410) { gone++; await fetch(`${FS.split("/v1/")[0]}/v1/${s.name}`, { method: "DELETE", headers: auth }); } // phone unsubscribed
-      else failed++;
-    } catch (e) { failed++; }
-  }));
-  res.status(200).json({ sent, gone, failed, devices: subs.length });
+  let subs;
+  try { subs = await devices(auth); } catch (e) { return res.status(502).json({ error: e.message }); }
+  res.status(200).json(await deliver(subs, () => payload, auth, privateKey));
 };
+Object.assign(module.exports, { FS, str, devices, deliver }); // used by api/remind.js
 module.exports.encrypt = encrypt;
 module.exports.vapidJwt = vapidJwt;
