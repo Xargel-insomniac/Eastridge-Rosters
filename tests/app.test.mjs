@@ -154,6 +154,9 @@ if (subs >= 1) ok("an allowed device's subscription is saved for the coordinator
   await sana.setViewportSize({ width: 390, height: 844 });
   await go(sana); await report(sana, "Test Patient One", "MR-1001", "23:58", true, "phone-"); await shot(sana, "phone-4-list");
   if (await sana.evaluate(() => document.documentElement.scrollWidth > innerWidth)) bad("Code Blue: the phone page is wider than the screen");
+  await sana.bringToFront(); await sana.click("#cb-list .ir-item"); await sana.waitForSelector(".ir-view"); await sana.evaluate(() => Promise.all(document.querySelector(".ir-view").getAnimations().map(a => a.finished)));
+  { const b = await sana.locator(".ir-view").boundingBox(); if (b.x === 0 && Math.round(b.width) === 390 && Math.round(b.y + b.height) === 844) ok("a report opens across the full width of the phone"); else bad("report pop-up on a phone: " + JSON.stringify(b)); }
+  if (process.env.SHOTS) await sana.screenshot({ path: process.env.SHOTS + "/phone-5-open.png" }); await sana.click("#cb-close");
   await go(hina); await report(hina, "Test Patient One", "mr 1001", "23:55", true); await report(hina, "Test Patient Two", "MR-2002", "00:00", false).catch(e => bad("second report: " + e.message));
   await go(boss); await boss.selectOption("#cb-month", P); await boss.waitForFunction(() => document.querySelectorAll("#cb-list .ir-item").length === 3, null, { timeout: 10000 });
   const tiles = () => boss.$$eval("#cb-totals .tile b", b => b.map(x => x.textContent).join(" "));
