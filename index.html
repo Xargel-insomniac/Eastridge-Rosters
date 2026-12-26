@@ -1981,7 +1981,7 @@ async function savePush() {
     if (pushTries < 5) pushRetry = setTimeout(savePush, 5000 * 3 ** pushTries++); // 5 s, 15 s, 45 s ... then again on the next visit
   } finally { pushSaving = false; if (app.uid !== uid && app.pushOn) savePush(); } // someone else signed in meanwhile
 }
-// Notifications are required: until this device allows them, a screen covers the app (the coordinator can skip it for the visit).
+// Until this device allows notifications, a screen asks for them each time the app is opened; anyone can continue without them.
 const pushDue = () => !app.sample && app.phase === "app" && !!app.uid && app.pushChecked && !app.pushOn && !state.pushSkip && !mustCompleteProfile() && !document.body.classList.contains("welcoming");
 function renderPushGate() {
   if (!pushDue()) return "";
