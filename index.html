@@ -2837,7 +2837,7 @@ function renderCodeBlue() {
   ${app.isAdmin ? `<section class="panel" style="grid-column:1/-1" id="cb-totals"><h2>Code Blue totals</h2>
     <div class="btns"><label class="check">Month <select id="cb-month" data-bind="cbMonth">${months.map(m => `<option value="${m}" ${m === ym ? "selected" : ""}>${esc(monthLabel(m))}</option>`).join("")}</select></label></div>
     <div class="ck-tiles cb-tiles"><div class="tile"><b>${tot.events}</b><span>events</span></div><div class="tile"><b>${tot.rosc}</b><span>revived (ROSC)</span></div><div class="tile"><b>${tot.pct === null ? "–" : tot.pct + "%"}</b><span>ROSC rate</span></div></div>
-    <p class="muted small">These are the Code Blue figures for the MSA KPIs.${tot.left ? ` ${tot.left} report${tot.left === 1 ? " is" : "s are"} left out (false alarm or not counted).` : ""}</p></section>` : ""}
+    ${tot.left ? `<p class="muted small">${tot.left} report${tot.left === 1 ? " is" : "s are"} left out (false alarm or not counted).</p>` : ""}</section>` : ""}
   <form class="panel" style="grid-column:1/-1" id="cb-form" novalidate><h2>Report a Code Blue</h2>
     <p class="muted small">One report for each call, filled in by the team leader after the event. Only you and the coordinators can see it. Saved on this device as you go.</p>
     <ol class="ir-steps cb-steps" aria-label="Steps">${CB_STEPS.map((st, i) => `<li class="${i < step ? "done" : i === step ? "on" : ""}"${i === step ? ` aria-current="step"` : ""}><button type="button" data-act="cb-step" data-step="${i}" ${i > step ? "disabled" : ""}><span class="n">${i < step ? ic("check", 14) : i + 1}</span><span>${st[0]}</span></button></li>`).join("")}</ol>
