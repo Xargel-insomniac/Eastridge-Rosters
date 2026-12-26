@@ -105,15 +105,26 @@ const [h, s] = await Promise.all([race("s2")(boss), race("s3")(boss2)]);
 // g: after the coordinator approved, Hina's roster for that month is locked: she can't overwrite it herself
 { const r = await hina.evaluate(m => app.db.collection("rosters").doc(m + "_" + app.uid).set({ month: m, doctorId: app.uid, shifts: {}, away: {}, updatedBy: app.uid }).then(() => "saved", e => e.code), N);
   if (r === "permission-denied") ok("a doctor can't overwrite a roster the coordinator locked"); else bad("locked roster: " + r); }
-// h: notifications are required: a doctor who hasn't allowed them can't get past the notifications screen
-{ const p = await open("sana@example.com", true); await p.waitForTimeout(1500);
-  if (await p.isVisible(".push-gate") && await p.isVisible("#pg-on, #pg-check") && !(await p.isVisible("#pg-skip"))) ok("a doctor without notifications is stopped at the notifications screen and can't skip it"); else bad("notifications screen missing or skippable"); }
+// h: a doctor can continue without notifications, but is asked again every time the app is opened or signed in to
+{ const p = await open("sana@example.com", true, () => { Object.defineProperty(Notification, "permission", { get: () => "default" }); Notification.requestPermission = () => new Promise(() => {}); });
+  const gate = () => p.isVisible(".push-gate"), skip = async () => { await p.click("#pg-skip"); await p.waitForTimeout(400); };
+  if (await gate() && await p.isVisible("#pg-on")) ok("a doctor without notifications is asked to turn them on"); else bad("notifications screen missing");
+  await skip(); await p.click("#tab-leave"); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await p.waitForTimeout(500);
+  if (!(await gate())) ok("they can continue without notifications, and aren't asked again while using the app"); else bad("can't continue without notifications");
+  await p.evaluate(() => { actions["push-on"](); }); await p.waitForTimeout(400);
+  if (await gate() && await p.isVisible("#pg-note")) ok("turning them on later brings the help back if the phone doesn't ask"); else bad("no help when turning on later");
+  await skip(); await p.reload();
+  if (await until(gate, 15000)) ok("asked again when the app is next opened"); else bad("not asked again on the next open");
+  await skip(); await Promise.all([p.waitForNavigation().catch(() => {}), p.evaluate(() => { actions.signout(); })]);
+  await p.waitForSelector("#au-email", { timeout: 15000 }); await p.fill("#au-email", "sana@example.com"); await p.fill("#au-pw", "secret123"); await p.click("#au-submit");
+  if (await until(gate, 15000)) ok("asked again after signing in again"); else bad("not asked again after signing in");
+  await p.context().close(); }
 // i: allowing notifications opens the app at once, even if the notification service doesn't answer; the device is saved when it does
 { const p = await open("sana@example.com", true, () => {
     let perm = "default", sub = null; window.__pushUp = false; Object.defineProperty(Notification, "permission", { get: () => perm }); Notification.requestPermission = async () => (perm = "granted");
     const reg = { active: {}, pushManager: { getSubscription: async () => sub, subscribe: async () => { if (!window.__pushUp) throw new Error("push service error"); const endpoint = "https://fcm.googleapis.com/fcm/send/later"; return sub = { endpoint, toJSON: () => ({ endpoint, keys: { p256dh: "k", auth: "a" } }) }; } } };
     navigator.serviceWorker.getRegistration = async () => reg; });
-  await p.click("#policy-ok").catch(() => {}); await p.click("#pg-on"); await p.waitForTimeout(800);
+  await p.click("#pg-on"); await p.waitForTimeout(800);
   if (!(await p.isVisible(".push-gate"))) ok("allowing notifications opens the app even when the notification service fails"); else bad("still locked after allowing notifications");
   await p.evaluate(() => { window.__pushUp = true; });
   if (await until(async () => db0(async db => (await db.collection("pushsubs").get()).docs.some(d => d.data().endpoint.endsWith("/later"))), 12000)) ok("the device is connected by itself on the next try"); else bad("subscription never retried"); }
@@ -125,7 +136,7 @@ const chromeLink = async p => await p.isVisible("#pg-chrome") && /^intent:\/\/.*
 for (const [name, ua, home, now] of [["Samsung app", "SamsungBrowser/31.0 Chrome/140", true, true], ["Samsung tab", "SamsungBrowser/31.0 Chrome/140", false, false], ["Chrome app", "Chrome/145.0", true, false]]) {
   const p = await open("sana@example.com", true, phone(ua, home));
   const before = await chromeLink(p); if (!now) { await p.click("#pg-on"); await p.waitForTimeout(500); }
-  if (before === now && await chromeLink(p) && await p.isVisible(".push-gate") && (await p.isVisible("#pg-on")) === !now) ok(name + ": offered Chrome when the question never comes"); else bad(name + ": no way forward");
+  if (before === now && await chromeLink(p) && await p.isVisible("#pg-skip") && (await p.isVisible("#pg-on")) === !now) ok(name + ": offered Chrome when the question never comes"); else bad(name + ": no way forward");
   await p.evaluate(() => { window.__perm = "granted"; window.dispatchEvent(new Event("focus")); }); await p.waitForTimeout(500);
   if (!(await p.isVisible(".push-gate"))) ok(name + ": opens once notifications are allowed"); else bad(name + ": still locked after allowing");
   await p.context().close(); }

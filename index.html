@@ -1995,11 +1995,11 @@ function renderPushGate() {
     : denied ? `<p>Notifications are blocked on this device. To allow them:</p><ol class="small">${ios ? `<li>Open your iPhone's <b>Settings → Notifications → Eastridge Roster</b>.</li><li>Turn on <b>Allow Notifications</b>.</li><li>Close this app fully and open it again.</li>`
         : android ? `<li>${home ? "Press and hold the Eastridge icon on your phone and tap <b>App info</b> (or ⓘ)." : "Tap the icon to the left of the web address, then <b>Permissions</b>."}</li><li>Tap <b>Notifications</b> and choose <b>Allow</b>.</li><li>Still blocked? In your phone's Settings, open <b>Apps → Chrome → Notifications</b> and turn them on.</li><li>Come back here and tap <b>Check again</b>.</li>`
         : `<li>Click the icon to the left of the web address.</li><li>Set <b>Notifications</b> to <b>Allow</b>.</li><li>Come back here and choose <b>Check again</b>.</li>`}</ol>`
-    : `<p>The MSA office sends urgent duty news (shortages, roster changes, approvals) as phone notifications. Turn them on to use the app.</p>${state.pushAsk ? `<p class="note warn" role="status" id="pg-note">${state.pushAsk === "asking" ? `Choose <b>Allow</b> when your phone asks. If no question appears, ${ios ? "close the app fully and open it again" : offerChrome ? "tap <b>Open in Chrome</b> and turn notifications on there" : "tap the bell or the icon next to the web address and allow notifications there"}.` : "Notifications weren't allowed yet. Tap the button again and choose <b>Allow</b>."}</p>` : ""}`;
+    : `<p>The MSA office sends urgent duty news (shortages, roster changes, approvals) as phone notifications. Turn them on so you don't miss any.</p>${state.pushAsk ? `<p class="note warn" role="status" id="pg-note">${state.pushAsk === "asking" ? `Choose <b>Allow</b> when your phone asks. If no question appears, ${ios ? "close the app fully and open it again" : offerChrome ? "tap <b>Open in Chrome</b> and turn notifications on there" : "tap the bell or the icon next to the web address and allow notifications there"}.` : "Notifications weren't allowed yet. Tap the button again and choose <b>Allow</b>."}</p>` : ""}`;
   return `<div class="pop-back"></div><div class="pop push-gate" role="alertdialog" aria-modal="true" aria-labelledby="pg-title">
-    <div class="pop-icon ok-icon" aria-hidden="true">${ic("bell", 24)}</div><h2 id="pg-title">${useChrome ? "Open Eastridge in Chrome" : "Turn on notifications to continue"}</h2>${text}
+    <div class="pop-icon ok-icon" aria-hidden="true">${ic("bell", 24)}</div><h2 id="pg-title">${useChrome ? "Open Eastridge in Chrome" : "Turn on notifications"}</h2>${text}
     <div class="btns">${offerChrome ? `<a class="btn primary" id="pg-chrome" href="intent://${esc(location.host)}/#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>` : ""}${useChrome ? "" : ok && !denied ? `<button class="btn ${offerChrome ? "" : "primary"}" data-act="push-on" id="pg-on">${ic("bell", 15)} Turn on notifications</button>` : `<button class="btn primary" data-act="push-check" id="pg-check">Check again</button>`}
-      ${app.isAdmin ? `<button class="btn" data-act="push-skip" id="pg-skip">Not now</button>` : ""}<button class="btn ghost" data-act="signout" id="pg-out">Sign out</button></div></div>`;
+      <button class="btn ghost" data-act="push-skip" id="pg-skip">Continue without notifications</button></div></div>`;
 }
 function pushButton(primary) {
   if (app.sample || !app.uid) return "";
@@ -4005,7 +4005,7 @@ const actions = {
   },
   async "push-on"() { // not in guarded(): some browsers never answer the question, and that must not freeze the app
     try { localStorage.removeItem("push-off"); } catch (_) {}
-    const asked = Notification.requestPermission(); state.pushAsk = "asking"; render();
+    const asked = Notification.requestPermission(); state.pushAsk = "asking"; state.pushSkip = false; render(); // the screen comes back with help if the phone doesn't ask
     try { await asked; } catch (_) {}
     if (Notification.permission === "granted") toast("Notifications are on for this device.", "ok");
     else state.pushAsk = "again";
@@ -4018,7 +4018,7 @@ const actions = {
     if (ok) delete state.deptEdit[id];
   },
   "push-check"() { pushState(); if (!app.pushOn) toast("Notifications are still off on this device.", "bad"); },
-  "push-skip"() { state.pushSkip = true; render(); },
+  "push-skip"() { state.pushSkip = true; render(); }, // until the app is next opened or signed in to
   async "push-off"() {
     await guarded(async () => {
       const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
