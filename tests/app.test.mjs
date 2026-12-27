@@ -45,7 +45,8 @@ async function open(email, noPush, script) {
   if (!noPush) await ctx.addInitScript(() => { try { Object.defineProperty(Notification, "permission", { get: () => "granted" }); const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/test", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "k", auth: "a" } }; } }; navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => sub } }); } catch (_) {} });
   if (script) await ctx.addInitScript(script);
   const p = await ctx.newPage(); p.on("pageerror", e => bad(email + " page error: " + e.message)); p.on("dialog", d => d.accept());
-  await p.goto("http://127.0.0.1:5199/"); await p.fill("#au-email", email); await p.fill("#au-pw", "secret123"); await p.click("#au-submit"); await p.waitForSelector("#tab-leave", { timeout: 20000 }); await p.waitForTimeout(1500);
+  await p.goto("http://127.0.0.1:5199/"); await p.addStyleTag({ content: ".firebase-emulator-warning { pointer-events: none; }" }); // the emulator's banner covers buttons on phones
+  await p.fill("#au-email", email); await p.fill("#au-pw", "secret123"); await p.click("#au-submit"); await p.waitForSelector("#tab-leave", { timeout: 20000 }); await p.waitForTimeout(1500);
   if (await p.isVisible('#popup [data-act="popup-later"].btn, #popup button[data-act="popup-later"]')) await p.click('#popup button[data-act="popup-later"]'); // "you have a request" pop-up
   if (noPush) return p;
   await p.click("#tab-leave"); await p.waitForTimeout(2500);
