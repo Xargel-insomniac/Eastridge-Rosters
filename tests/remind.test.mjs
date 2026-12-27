@@ -14,14 +14,14 @@ const push = require(APP + "/api/push.js"), remind = require(APP + "/api/remind.
 
 // 1. which day a shift belongs to, in Pakistan time
 const at = s => Date.parse(s + "+05:00");
-assert.deepEqual(remind.nextDuty("M", at("2026-12-31T02:30:00")), { date: "2026-12-31", word: "today" });
-assert.deepEqual(remind.nextDuty("E", at("2027-01-01T08:59:00")), { date: "2027-01-01", word: "today" });
-assert.deepEqual(remind.nextDuty("N", at("2026-12-31T14:00:00")), { date: "2026-12-31", word: "today" });
-assert.deepEqual(remind.nextDuty("M", at("2026-12-31T21:00:00")), { date: "2027-01-01", word: "tomorrow" });
-// the timers in vercel.json start 6 hours before each shift, once a day (all the free plan allows)
+assert.deepEqual(remind.nextDuty("M", at("2026-12-31T02:30:00")), { date: "2026-12-31", word: "today", inMs: 5.5 * 3600e3 });
+assert.deepEqual(remind.nextDuty("E", at("2027-01-01T08:59:00")), { date: "2027-01-01", word: "today", inMs: 5 * 3600e3 + 60e3 });
+assert.deepEqual(remind.nextDuty("N", at("2026-12-31T14:00:00")), { date: "2026-12-31", word: "today", inMs: 6 * 3600e3 });
+assert.deepEqual(remind.nextDuty("M", at("2026-12-31T20:59:00")), { date: "2027-01-01", word: "tomorrow", inMs: 11 * 3600e3 + 60e3 });
+// the timers in vercel.json, in Pakistan time: 8 pm for Morning, 6 hours before Evening and Night, once a day (all the free plan allows)
 for (const c of JSON.parse(fs.readFileSync(APP + "/vercel.json", "utf8")).crons) {
   const [, h] = c.schedule.match(/^0 (\d+) \* \* \*$/), code = c.path.slice(-1);
-  assert.equal((Number(h) + 5 + 6) % 24, { M: 8, E: 14, N: 20 }[code], c.path);
+  assert.equal((Number(h) + 5) % 24, { M: 20, E: 8, N: 14 }[code], c.path);
 }
 
 // 2. who gets a reminder
@@ -47,14 +47,14 @@ function read(name, buf) { const ua = phones[name], salt = buf.subarray(0, 16), 
   const ikm = k(ua.secret, ua.computeSecret(as), Buffer.concat([Buffer.from("WebPush: info\0"), ua.pub, as]), 32);
   const d = crypto.createDecipheriv("aes-128-gcm", k(salt, ikm, Buffer.from("Content-Encoding: aes128gcm\0"), 16), k(salt, ikm, Buffer.from("Content-Encoding: nonce\0"), 12)); d.setAuthTag(ct.subarray(-16));
   return JSON.parse(Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]).subarray(0, -1).toString()); }
-let got = {}, googleOk = true;
+let got = {}, googleOk = true, ttl = "20400"; // 8:20 am to 2 pm
 globalThis.fetch = async (url, opt = {}) => {
   if (url === "https://oauth2.googleapis.com/token") {
     const [h, b, s] = opt.body.get("assertion").split("."), claim = JSON.parse(Buffer.from(b, "base64url"));
     assert.ok(crypto.verify("RSA-SHA256", Buffer.from(h + "." + b), rsa.publicKey, Buffer.from(s, "base64url"))); assert.equal(claim.iss, "robot@example.com"); assert.equal(claim.aud, url);
     return { ok: googleOk, status: googleOk ? 200 : 400, json: async () => ({ access_token: "owner" }) };
   }
-  if (url.startsWith(FCM)) { const n = url.slice(FCM.length); if (n === "dead1") return { status: 410 }; assert.equal(opt.headers.TTL, "18000"); got[n] = read(n, opt.body); return { status: 201 }; }
+  if (url.startsWith(FCM)) { const n = url.slice(FCM.length); if (n === "dead1") return { status: 410 }; assert.equal(opt.headers.TTL, ttl); got[n] = read(n, opt.body); return { status: 201 }; }
   assert.ok(url.startsWith("http://127.0.0.1:8080/"), "unexpected fetch " + url); return real(url, opt);
 };
 const run = async (url, authorization = "Bearer s3cret") => { got = {}; let out; await remind({ url, headers: { authorization } }, { status: c => ({ json: j => { out = { c, j }; } }) }); return out; };
@@ -70,7 +70,7 @@ assert.deepEqual(Object.keys(got).sort(), ["bilal1", "sana1", "sana2"]);
 assert.deepEqual(got.sana1, { title: "Evening duty today at 2 pm", body: "ER, 14:00 – 20:00", url: "/", tag: "duty-2027-01-01-E" });
 assert.equal(got.bilal1.body, "ICU, 14:00 – 20:00", "station away from home");
 assert.equal((await real(base + "pushsubs/gone_dead1", { headers: owner })).status, 404, "dead phone removed");
-clock("2027-01-02T02:10:00"); await run("/api/remind?shift=M"); assert.deepEqual(Object.keys(got).sort(), ["sana1", "sana2"]); assert.equal(got.sana1.title, "Morning duty today at 8 am");
+clock(D + "T20:30:00"); ttl = "41400"; await run("/api/remind?shift=M"); assert.deepEqual(Object.keys(got).sort(), ["sana1", "sana2"]); assert.equal(got.sana1.title, "Morning duty tomorrow at 8 am");
 googleOk = false; const log = console.error; console.error = () => {}; r = await run("/api/remind?shift=M"); console.error = log;
 assert.equal(r.c, 502); assert.ok(!JSON.stringify(r.j).includes("PRIVATE")); assert.deepEqual(got, {});
 Date.now = realNow; console.log("reminder tests passed"); process.exit(0);

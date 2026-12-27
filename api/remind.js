@@ -1,5 +1,5 @@
-// Reminds each doctor about 6 hours before a duty. Vercel runs it once a day per shift (see "crons" in vercel.json);
-// on the free plan a timer goes off somewhere within its hour, so reminders arrive 5 to 6 hours before.
+// Reminds each doctor before a duty: Morning at 8 pm the evening before, Evening and Night 6 hours before.
+// Vercel runs it once a day per shift (see "crons" in vercel.json); on the free plan a timer goes off somewhere within its hour.
 // Needs these Vercel environment variables: VAPID_PRIVATE_KEY (as api/push.js), CRON_SECRET (any long random text; Vercel
 // sends it with every run) and FIREBASE_SERVICE_ACCOUNT (the whole JSON key file: nobody is signed in when a timer runs).
 const crypto = require("crypto");
@@ -15,7 +15,7 @@ const HOUR = 3600e3, day = t => new Date(t).toISOString().slice(0, 10);
 // The next time this shift starts, in Pakistan time (UTC+5, no daylight saving).
 function nextDuty(code, now) {
   const local = now + 5 * HOUR, today = day(local), start = Date.parse(today + "T00:00:00Z") + SHIFTS[code].start * HOUR;
-  return start > local ? { date: today, word: "today" } : { date: day(local + 24 * HOUR), word: "tomorrow" };
+  return start > local ? { date: today, word: "today", inMs: start - local } : { date: day(local + 24 * HOUR), word: "tomorrow", inMs: start + 24 * HOUR - local };
 }
 
 async function accessToken(account) {
@@ -47,7 +47,7 @@ module.exports = async (req, res) => {
   if (!VAPID_PRIVATE_KEY || !FIREBASE_SERVICE_ACCOUNT) return res.status(500).json({ error: "VAPID_PRIVATE_KEY or FIREBASE_SERVICE_ACCOUNT is not set on Vercel" });
   try {
     const auth = { Authorization: "Bearer " + await accessToken(JSON.parse(FIREBASE_SERVICE_ACCOUNT)) };
-    const { date, word } = nextDuty(code, Date.now()), month = date.slice(0, 7);
+    const { date, word, inMs } = nextDuty(code, Date.now()), month = date.slice(0, 7);
     const owner = {}; // a phone two doctors have used belongs to whoever used it last
     for (const s of (await devices(auth)).sort((a, b) => a.at - b.at)) if (s.uid) owner[s.endpoint] = s;
     const subs = Object.values(owner), uids = [...new Set(subs.map(s => s.uid))]; // only people with notifications on
@@ -60,7 +60,7 @@ module.exports = async (req, res) => {
       const station = str(map(roster.away)[date + "|" + code]) || str(doctor.dept);
       due[u] = JSON.stringify({ title: `${shift.name} duty ${word} at ${shift.at}`, body: (station ? station + ", " : "") + shift.time, url: "/", tag: `duty-${date}-${code}` });
     }
-    const out = await deliver(subs.filter(s => due[s.uid]), s => due[s.uid], auth, VAPID_PRIVATE_KEY, 5 * 3600);
+    const out = await deliver(subs.filter(s => due[s.uid]), s => due[s.uid], auth, VAPID_PRIVATE_KEY, Math.floor(inMs / 1000)); // a phone that is off still gets it until the shift starts
     res.status(200).json({ date, shift: code, doctors: Object.keys(due).length, ...out });
   } catch (e) {
     console.error(e); res.status(502).json({ error: "Reminders not sent. See the log." });

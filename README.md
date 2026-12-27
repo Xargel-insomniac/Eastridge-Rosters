@@ -107,7 +107,7 @@ From then on, every change pushed to `main` goes live by itself in under a minut
 - `CRON_SECRET`: any long random text. It stops strangers from starting the reminders.
 - `FIREBASE_SERVICE_ACCOUNT`: the whole content of the JSON file from Firebase console → **Project settings → Service accounts → Generate new private key**.
 
-`api/remind.js` then runs three times a day and reminds each doctor 5 to 6 hours before a Morning, Evening or Night duty. To change the times, edit `crons` in `vercel.json` (times there are UTC, Pakistan time minus 5 hours).
+`api/remind.js` then runs three times a day and reminds each doctor: for a Morning duty between 8 and 9 pm the evening before, for Evening and Night 5 to 6 hours before. To change the times, edit `crons` in `vercel.json` (times there are UTC, Pakistan time minus 5 hours).
 
 ### 5. Make yourself the coordinator
 1. Open the site, click **Create an account**, and fill in your details. You'll see **Waiting for approval** and **your user ID**. Copy it.
