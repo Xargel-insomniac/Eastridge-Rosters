@@ -1928,7 +1928,7 @@ function render() {
   if (mustCompleteProfile() && !state.profileOpen) { state.profile = { name: app.myDoc.name || "", dept: app.myDoc.dept || "", designation: app.myDoc.designation || "", phone: app.myDoc.phone || "" }; state.profileOpen = true; }
   if (mustCompleteProfile() || needHodChoice()) $("#tabs").innerHTML = "";
   { const mp = $("#more-pop"), html = inApp ? renderMore() : ""; if (mp.dataset.html !== html) { mp.dataset.html = html; mp.innerHTML = html; } }
-  if (inApp && !app.sample && app.phase === "app" && leaveTabOn()) subscribeLeaves();
+  if (inApp && !app.sample && app.phase === "app" && leaveTabOn()) { subscribeLeaves(); syncErMos(); }
   if (inApp && state.tab === "rounds" && isRounds()) ensureRounds();
   $("#main").innerHTML = !inApp ? renderGate() : mustCompleteProfile() ? "" : needHodChoice() ? renderHodPrompt() : app.loading ? `<div class="skel" aria-label="Loading the roster" role="status"><span class="sk sk-h"></span><span class="sk"></span><span class="sk"></span><span class="sk sk-s"></span><div class="sk-grid">${"<span class=\"sk\"></span>".repeat(12)}</div></div>` :
     state.tab === "board" ? renderBoard() : state.tab === "mine" ? renderMine() : state.tab === "changes" ? renderChanges() :
@@ -2128,6 +2128,9 @@ const FIXED_GROUPS = [
 ];
 const FIXED_BY_DEPT = Object.fromEntries(FIXED_GROUPS.map(g => [g.dept, g.key]));
 const HOD_BY = Object.fromEntries([...HOD_GROUPS, ...FIXED_GROUPS].map(g => [g.key, g]));
+/* Every ER MO is under Dr Saeed, so they don't choose. Other ER doctors choose the HOD of their specialty. */
+const isErMo = d => !!d && d.dept === "ER" && d.designation === "MO";
+const hodKeyOf = d => isErMo(d) ? "surgery" : (d && d.hod) || "";
 /* Leave Policy - EPC (HR, December 2026). Emergency is kept only so older requests still display; it can't be applied for. */
 const LEAVE_TYPES = { casual: "Casual", sick: "Sick", annual: "Annual", expak: "Ex-Pakistan", hajj: "Hajj", umrah: "Umrah / pilgrimage", lwp: "Without pay", emergency: "Emergency" };
 const APPLY_TYPES = ["casual", "sick", "annual", "expak", "hajj", "umrah", "lwp"];
@@ -2213,26 +2216,43 @@ const myHodGroups = () => [...HOD_GROUPS.filter(g => app.uid && hodUidOf(g.key) 
    so an HOD never sees the question while the app is still finding out they're an HOD. */
 const isHod = () => myHodGroups().length > 0;
 const isHodUid = id => HOD_GROUPS.some(g => hodUidOf(g.key) === id);
-const groupOf = id => { const h = HOD_GROUPS.find(g => hodUidOf(g.key) === id); if (h) return h.key; const d = (app.allDoctors || {})[id]; if (!d) return ""; if (FIXED_BY_DEPT[d.dept]) return FIXED_BY_DEPT[d.dept]; return HOD_BY[d.hod] && !FIXED_GROUPS.some(g => g.key === d.hod) ? d.hod : ""; };
+const groupOf = id => { const h = HOD_GROUPS.find(g => hodUidOf(g.key) === id); if (h) return h.key; const d = (app.allDoctors || {})[id]; if (!d) return ""; if (FIXED_BY_DEPT[d.dept]) return FIXED_BY_DEPT[d.dept]; const k = hodKeyOf(d); return HOD_BY[k] && !FIXED_GROUPS.some(g => g.key === k) ? k : ""; };
 const groupName = g => HOD_BY[g] ? HOD_BY[g].label : "your department";
 const needHodChoice = () => app.phase === "app" && !app.sample && state.contactLoaded && !!app.myDoc && app.myDoc.approved === true && !app.myDoc.offRoster
-  && !LEAVE_OUT.includes(app.myDoc.dept) && !FIXED_BY_DEPT[app.myDoc.dept] && !HOD_BY[app.myDoc.hod] && !isHod();
-const canApplyLeave = () => !app.sample && !!me() && !!app.myDoc && !LEAVE_OUT.includes(app.myDoc.dept) && (!!HOD_BY[app.myDoc.hod] || isHod() || !!FIXED_BY_DEPT[app.myDoc.dept]);
+  && !LEAVE_OUT.includes(app.myDoc.dept) && !FIXED_BY_DEPT[app.myDoc.dept] && !HOD_BY[hodKeyOf(app.myDoc)] && !isHod();
+const canApplyLeave = () => !app.sample && !!me() && !!app.myDoc && !LEAVE_OUT.includes(app.myDoc.dept) && (!!HOD_BY[hodKeyOf(app.myDoc)] || isHod() || !!FIXED_BY_DEPT[app.myDoc.dept]);
+/* The database rules read the HOD saved on each doctor, so the coordinator's app corrects any ER MO saved under someone else,
+   and moves their waiting leave requests to Dr Saeed once Dr Saeed's account is linked. */
+let erMoSync = false;
+async function syncErMos() {
+  if (erMoSync || !app.isAdmin || app.sample || !app.db || !state.contactLoaded) return;
+  const mo = id => { const d = (app.allDoctors || {})[id]; return isErMo(d) && d.approved === true && !isHodUid(id); }, hod = hodUidOf("surgery");
+  const docs = Object.keys(app.allDoctors || {}).filter(id => mo(id) && app.allDoctors[id].hod !== "surgery");
+  const lvs = hod ? leaveList().filter(l => l.status === "pending" && mo(l.uid) && l.hodUid !== hod) : [];
+  if (!docs.length && !lvs.length) return;
+  erMoSync = true;
+  try {
+    const b = app.db.batch(), col = n => app.db.collection(n);
+    docs.slice(0, 200).forEach(id => b.update(col("doctors").doc(id), { hod: "surgery", updatedAt: Date.now() }));
+    lvs.slice(0, 200).forEach(l => b.update(col("leaves").doc(l.id), { group: "surgery", hodUid: hod }));
+    await b.commit(); erMoSync = false;
+  } catch (e) { console.warn("ER MO heads of department not saved:", e); } // tried again when the app is next opened
+}
 const leaveTabOn = () => !app.sample && (canApplyLeave() || myHodGroups().length > 0 || app.isAdmin);
 function renderHodPrompt() {
   return `<section class="panel hodp" style="max-width:640px;justify-self:center"><h2>Who is your Head of Department?</h2>
     <p class="muted">Leave requests now go to your HOD in the app. Choose yours once to carry on; you can change it later in Edit profile.</p>
     <div class="hodp-list">${HOD_GROUPS.map(g => `<button class="hodp-opt" data-act="hod-pick" data-g="${g.key}" id="hod-${g.key}" ${app.busy ? "disabled" : ""}>
       <span class="hodp-ic">${ic("steth", 20)}</span><span><b>${esc(g.name)}</b><span class="muted small">${esc(g.label)}</span></span></button>`).join("")}</div>
-    <p class="muted small">ER doctors: pick the HOD of the specialty you belong to. ICU / HDU comes under Medicine.</p></section>`;
+    <p class="muted small">ER doctors who aren't MOs: pick the HOD of the specialty you belong to. ICU / HDU comes under Medicine.</p></section>`;
 }
 function renderHodAssign() {
   const hods = (state.contact && state.contact.hods) || {}, d = state.hodDraft || hods;
   const docs = Object.values(app.allDoctors || {}).filter(x => x.approved === true).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  const count = g => Object.values(app.allDoctors || {}).filter(x => x.hod === g && x.approved === true).length;
-  const unchosen = Object.values(app.allDoctors || {}).filter(x => x.approved === true && !x.offRoster && !LEAVE_OUT.includes(x.dept) && !FIXED_BY_DEPT[x.dept] && !HOD_BY[x.hod] && !isHodUid(x.uid)).length;
+  const count = g => Object.values(app.allDoctors || {}).filter(x => hodKeyOf(x) === g && x.approved === true).length;
+  const unchosen = Object.values(app.allDoctors || {}).filter(x => x.approved === true && !x.offRoster && !LEAVE_OUT.includes(x.dept) && !FIXED_BY_DEPT[x.dept] && !HOD_BY[hodKeyOf(x)] && !isHodUid(x.uid)).length;
   return `<section class="panel" style="grid-column:1/-1"><h2>Heads of department</h2>
-    <p class="muted small">Link each HOD to their account. They then see and decide their department's leave requests. Doctors choose their HOD themselves when they open the app.</p>
+    <p class="muted small">Link each HOD to their account. They then see and decide their department's leave requests. All ER MOs are under Dr Saeed; other doctors choose their HOD themselves when they open the app.</p>
     <div class="cg-grid">${HOD_GROUPS.map(g => `<label class="field"><span class="lab">${esc(g.name)} · ${esc(g.label)} <span class="muted">(${count(g.key)} doctor${count(g.key) === 1 ? "" : "s"})</span></span>
       <select data-hod-assign="${g.key}"><option value="">Not linked yet</option>${docs.map(x => `<option value="${esc(x.uid)}" ${d[g.key] === x.uid ? "selected" : ""}>${esc(x.name || "No name")} · ${esc(x.dept || "")}</option>`).join("")}</select></label>`).join("")}</div>
     <p class="small">${FIXED_GROUPS.map(g => `<b>${esc(g.label)}</b>`).join(", ")}: the coordinator (MSA office) is HOD. Their doctors don't choose an HOD; their leave comes to you.</p>
@@ -2412,7 +2432,7 @@ function renderLeave() {
   const shown = forMe.filter(l => state.lvFilter === "all" || (state.lvFilter === "pending" ? l.status === "pending" : l.status === state.lvFilter));
   const preview = canApplyLeave() && f.from && f.to && f.from <= f.to ? leaveCoverage({ uid: app.uid, from: f.from, to: f.to }) : null;
   const fixedG = canApplyLeave() && !isHod() ? FIXED_BY_DEPT[app.myDoc.dept] : "";
-  const hod = canApplyLeave() ? (isHod() ? HOD_BY[myHodGroups()[0]] : fixedG ? HOD_BY[fixedG] : HOD_BY[app.myDoc.hod]) : null, iAmMyHod = isHod() || !!fixedG;
+  const hod = canApplyLeave() ? (isHod() ? HOD_BY[myHodGroups()[0]] : fixedG ? HOD_BY[fixedG] : HOD_BY[hodKeyOf(app.myDoc)]) : null, iAmMyHod = isHod() || !!fixedG;
   const chk = canApplyLeave() && LEAVE_TYPES[f.type] ? balanceCheck(app.uid, f.type, f.from, f.to) : [];
   const team = app.isAdmin ? Object.values(app.allDoctors || {}).filter(x => x.approved === true && !x.offRoster && !LEAVE_OUT.includes(x.dept)) : myTeam();
   return `<div class="grid2">
@@ -2420,7 +2440,7 @@ function renderLeave() {
   ${canApplyLeave() ? `<section class="panel" style="grid-column:1/-1" id="lv-mybal"><h2>My leave balance · ${thisYear()}</h2>${renderBalanceTiles(app.uid, thisYear())}
     <p class="muted small">Ex-Pakistan uses Annual days. Every calendar day of leave counts. Allowances reset on 1 January.</p>
     <details id="lv-policy"><summary>Leave policy (HR)</summary>${policyTable()}</details></section>` : ""}
-  ${groups.length || app.isAdmin ? `<section class="panel" style="grid-column:1/-1" id="lv-review"><h2>${app.isAdmin ? "Leave requests (all departments)" : "Leave requests for " + groups.map(g => HOD_BY[g].label).join(", ")}</h2>
+  ${groups.length || app.isAdmin ? `<section class="panel" style="grid-column:1/-1" id="lv-review"><h2>${app.isAdmin ? "Leave requests (all departments)" : "Leave requests for " + groups.map(g => HOD_BY[g].label + (g === "surgery" ? " and ER MOs" : "")).join(", ")}</h2>
     <div class="btns"><label class="check">Show <select data-bind="lvFilter">${[["pending", "Waiting for a decision"], ["approved", "Approved"], ["rejected", "Not approved"], ["all", "All"]].map(([v, t]) => `<option value="${v}" ${state.lvFilter === v ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
     ${shown.length ? `<div class="lv-list">${shown.map(l => leaveCard(l, app.isAdmin && !(groups.includes(l.group) && l.hodUid === app.uid) ? "admin" : "hod")).join("")}</div>` : `<div class="empty sm" data-icon="roster"><p>${state.lvFilter === "pending" ? "No leave requests waiting for you." : "Nothing here."}</p></div>`}
   </section>` : ""}
@@ -3157,7 +3177,8 @@ function renderProfileForm() {
       <div class="field"><label for="pf-dept">Department</label><select id="pf-dept" data-bind="profile.dept"><option value="">Choose your department</option>${DEPARTMENTS.map(x => `<option value="${esc(x)}" ${p.dept === x ? "selected" : ""}>${esc(x)}</option>`).join("")}${p.dept && !DEPARTMENTS.includes(p.dept) ? `<option value="${esc(p.dept)}" selected>${esc(p.dept)} (old name, please change)</option>` : ""}</select></div>
       ${d && isHod() && !app.sample ? `<div class="field"><span class="lab">Head of department (for leave)</span><div class="locked-val"><b>You're the HOD of ${myHodGroups().map(g => esc(HOD_BY[g].label)).join(", ")}</b><span class="muted small">Your own leave goes to the MSA office</span></div></div>` : ""}
       ${d && !isHod() && FIXED_BY_DEPT[p.dept] && !app.sample ? `<div class="field"><span class="lab">Head of department (for leave)</span><div class="locked-val"><b>The MSA office (coordinator)</b><span class="muted small">HOD of ${esc(p.dept)}</span></div></div>` : ""}
-      ${d && !isHod() && !FIXED_BY_DEPT[p.dept] && !LEAVE_OUT.includes(p.dept) && (d.approved === true || app.sample) ? `<div class="field"><label for="pf-hod">Head of department (for leave)</label><select id="pf-hod" data-bind="profile.hod"><option value="">Choose your HOD</option>${HOD_GROUPS.map(g => `<option value="${g.key}" ${(p.hod || d.hod) === g.key ? "selected" : ""}>${esc(g.name)} · ${esc(g.label)}</option>`).join("")}</select></div>` : ""}
+      ${d && !isHod() && isErMo(p) ? `<div class="field"><span class="lab">Head of department (for leave)</span><div class="locked-val"><b>${esc(HOD_BY.surgery.name)}</b><span class="muted small">HOD of all ER MOs</span></div></div>` : ""}
+      ${d && !isHod() && !isErMo(p) && !FIXED_BY_DEPT[p.dept] && !LEAVE_OUT.includes(p.dept) && (d.approved === true || app.sample) ? `<div class="field"><label for="pf-hod">Head of department (for leave)</label><select id="pf-hod" data-bind="profile.hod"><option value="">Choose your HOD</option>${HOD_GROUPS.map(g => `<option value="${g.key}" ${(p.hod || d.hod) === g.key ? "selected" : ""}>${esc(g.name)} · ${esc(g.label)}</option>`).join("")}</select></div>` : ""}
       <div class="field"><label for="pf-desig">Designation${p.dept === "MSA" ? " (not needed for MSA)" : ""}</label><select id="pf-desig" data-bind="profile.designation"><option value="">Choose your designation</option>${DESIGNATIONS.map(x => `<option value="${esc(x)}" ${p.designation === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
     </div>
     ${locked ? (pc ? `<div class="note">Waiting for the coordinator to approve: ${pc.name ? `name → <b>${esc(pc.name)}</b>` : ""}${pc.name && pc.phone ? ", " : ""}${pc.phone ? `number → <b>${esc(pc.phone)}</b>` : ""}. <button class="btn ghost" type="button" data-act="pc-cancel" id="pc-cancel">Cancel request</button></div>`
@@ -3871,7 +3892,7 @@ const actions = {
     if (f.from < todayKey && f.type !== "sick") { toast("Only sick leave can start in the past."); return; }
     { const e = policyError(app.uid, f, leaveList()); if (e) { toast(e); return; } }
     if (!String(f.reason || "").trim()) { toast("Add a reason (it stays confidential)."); return; }
-    const fx = FIXED_BY_DEPT[app.myDoc.dept], g = isHod() ? myHodGroups()[0] : fx || app.myDoc.hod, hodUid = isHod() || fx || hodUidOf(g) === app.uid ? "" : hodUidOf(g); // HODs and Radiology/Anaesthesia/MSA: to the MSA office
+    const fx = FIXED_BY_DEPT[app.myDoc.dept], g = isHod() ? myHodGroups()[0] : fx || hodKeyOf(app.myDoc), hodUid = isHod() || fx || hodUidOf(g) === app.uid ? "" : hodUidOf(g); // HODs and Radiology/Anaesthesia/MSA: to the MSA office
     const clash = leaveList().find(l => l.uid === app.uid && (l.status === "pending" || l.status === "approved") && l.from <= f.to && f.from <= l.to);
     if (clash) { toast("You already have leave on some of these days (" + fmtRange(clash.from, clash.to) + ")."); return; }
     const bc = balanceCheck(app.uid, f.type, f.from, f.to);
@@ -4514,7 +4535,7 @@ document.addEventListener("submit", async e => {
     if (nn !== d.name || np !== d.phone) { pending = { at: Date.now() }; if (nn !== d.name) pending.name = nn; if (np !== d.phone) pending.phone = np; }
   }
   const data = { name, dept: p.dept.trim(), designation: DESIGNATIONS.includes(p.designation) ? p.designation : "", phone };
-  if (HOD_BY[p.hod]) data.hod = p.hod;
+  const hk = hodKeyOf({ ...data, hod: p.hod }); if (HOD_BY[hk]) data.hod = hk;
   if (!d || !d.email) data.email = app.email || "";
   if (d && d.approved === true) data.profileLocked = true; // complete from now on: further name/number changes go through the coordinator
   if (pending) data.pendingChange = pending;

@@ -11,7 +11,7 @@ http.createServer((q, r) => { const u = q.url.split("?")[0]; const f = path.join
 const cfg = `window.FIREBASE_CONFIG={apiKey:"demo-key",authDomain:"127.0.0.1",projectId:"demo-eastridge",appId:"1:1:web:1"};window.FIREBASE_EMULATOR={host:"127.0.0.1",authPort:9099,firestorePort:8080};`;
 const errs = [], ok = m => console.log("✓", m), bad = m => { errs.push(m); console.log("✗", m); };
 const signup = async email => (await (await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "secret123", returnSecureToken: true }) })).json()).localId;
-const ID = {}; for (const k of ["boss", "mahek", "sana", "bilal", "hina", "rad"]) ID[k] = await signup(k + "@example.com");
+const ID = {}; for (const k of ["boss", "mahek", "sana", "bilal", "hina", "rad", "saeed", "omar", "nida"]) ID[k] = await signup(k + "@example.com");
 const env = await initializeTestEnvironment({ projectId: "demo-eastridge", firestore: { host: "127.0.0.1", port: 8080, rules: fs.readFileSync(path.join(ROOT, "firestore.rules"), "utf8") } });
 const iso = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10), M = today.slice(0, 7), P = iso(M + "-01", -1).slice(0, 7), N = iso(iso(M + "-01", 32).slice(0, 7) + "-01", 0).slice(0, 7);
@@ -19,12 +19,16 @@ const lastP = iso(M + "-01", -1), t1 = iso(today, 1), n10 = N + "-10", n12 = N +
 const db0 = async fn => { let v; await env.withSecurityRulesDisabled(async c => { v = await fn(c.firestore()); }); return v; };
 await db0(async db => {
   await db.doc("admins/" + ID.boss).set({ role: "coordinator" });
-  await db.doc("settings/contact").set({ hods: { medicine: ID.mahek } });
-  const D = [[ID.boss, "Dr. Sharjeel", "MSA", "", true], [ID.mahek, "Dr Mahek", "IPD-2 (Medicine) / Dialysis", "", true], [ID.sana, "Dr. Sana Malik", "ER", "medicine"], [ID.bilal, "Dr. Bilal Ahmed", "ER", "medicine"], [ID.hina, "Dr. Hina Raza", "ER", "medicine"], [ID.rad, "Dr. Rad", "Radiology", ""]];
-  for (const [id, name, dept, hod, off] of D) await db.doc("doctors/" + id).set({ uid: id, name, dept, hod, approved: true, phone: "03001234567", policySeen: "epc-2026-12", ...(off ? { offRoster: true } : {}) });
+  await db.doc("settings/contact").set({ hods: { medicine: ID.mahek, surgery: ID.saeed } });
+  const D = [[ID.boss, "Dr. Sharjeel", "MSA", "", true], [ID.mahek, "Dr Mahek", "IPD-2 (Medicine) / Dialysis", "", true], [ID.sana, "Dr. Sana Malik", "ER", "medicine"], [ID.bilal, "Dr. Bilal Ahmed", "ER", "medicine"], [ID.hina, "Dr. Hina Raza", "ER", "medicine"], [ID.rad, "Dr. Rad", "Radiology", ""],
+    [ID.saeed, "Dr Saeed", "OT / IPD-4 (Surgery)", "", true], [ID.omar, "Dr. Omar Khan", "ER", "medicine", false, "MO"], [ID.nida, "Dr. Nida Shah", "ER", "", false, "MO"]];
+  for (const [id, name, dept, hod, off, designation] of D) await db.doc("doctors/" + id).set({ uid: id, name, dept, hod, approved: true, phone: "03001234567", policySeen: "epc-2026-12", ...(off ? { offRoster: true } : {}), ...(designation ? { designation } : {}) });
   const ros = async (m, id, shifts) => db.doc(`rosters/${m}_${id}`).set({ month: m, doctorId: id, shifts, away: {}, updatedBy: id });
   await ros(P, ID.sana, { [lastP]: ["M"] }); await ros(M, ID.sana, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {}); await ros(M, ID.bilal, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {});
   if (t1.slice(0, 7) !== M) { await ros(N, ID.sana, { [t1]: ["E"], [n10]: ["N"], [n12]: ["N"] }); await ros(N, ID.bilal, { [t1]: ["E"] }); } else await ros(N, ID.sana, { [n10]: ["N"], [n12]: ["N"] });
+  // ER MOs: Omar had chosen Dr Mahek and is waiting for leave; Nida never chose. Both work the same shift, so Omar's leave is covered
+  await ros(N, ID.omar, { [N + "-20"]: ["M"] }); await ros(N, ID.nida, { [N + "-20"]: ["M"] });
+  await db.doc("leaves/lo").set({ uid: ID.omar, name: "Dr. Omar Khan", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "casual", from: N + "-20", to: N + "-20", reason: "Family", status: "pending", relief: {}, createdAt: 4 });
   // a: sick leave that began last month (closed now), waiting for the HOD
   await db.doc("leaves/la").set({ uid: ID.sana, name: "Dr. Sana Malik", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "sick", from: lastP, to: t1, reason: "Fever", status: "pending", relief: {}, createdAt: 1 });
   // b, c: future leave with a duty nobody else covers
@@ -55,6 +59,19 @@ async function open(email, noPush, script) {
 const get = path => db0(async db => (await db.doc(path).get()).data());
 const until = async (fn, ms = 8000) => { for (let t = 0; t < ms; t += 300) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 300)); } return null; };
 const mahek = await open("mahek@example.com"), sana = await open("sana@example.com"), boss = await open("boss@example.com");
+
+// ER MOs are all under Dr Saeed: the coordinator's app corrects saved ones and moves their waiting leave; other ER doctors keep their HOD
+{ const pic = async (p, n) => { if (process.env.SHOTS) { await p.addStyleTag({ content: ".firebase-emulator-warning, #toast, .toast { display: none !important; }" }); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); await p.screenshot({ path: process.env.SHOTS + "/" + n + ".png" }); } };
+  const fixed = await until(async () => { const l = await get("leaves/lo"); return l.hodUid === ID.saeed && l.group === "surgery" && (await get("doctors/" + ID.omar)).hod === "surgery" && (await get("doctors/" + ID.nida)).hod === "surgery"; });
+  if (fixed && (await get("doctors/" + ID.sana)).hod === "medicine" && (await get("leaves/lb")).hodUid === ID.mahek) ok("ER MOs and their waiting leave move to Dr Saeed; other ER doctors keep their HOD"); else bad("ER MO HOD: " + JSON.stringify(await get("leaves/lo")));
+  const nida = await open("nida@example.com"); await nida.click("#lv-open"); if (/Dr Saeed/.test(await nida.textContent("#lv-form"))) ok("an ER MO's leave form goes to Dr Saeed, without being asked to choose"); else bad("Nida's leave form doesn't name Dr Saeed");
+  await nida.evaluate(() => document.querySelector("#lv-form").scrollIntoView()); await pic(nida, "mo-form");
+  await nida.fill('[data-bind="lv.reason"]', "Family"); await nida.fill("#lv-from", N + "-25"); await nida.fill("#lv-to", N + "-25"); await nida.evaluate(() => { actions["lv-submit"](); });
+  if (await until(async () => db0(async db => (await db.collection("leaves").where("uid", "==", ID.nida).get()).docs.some(d => d.data().hodUid === ID.saeed && d.data().group === "surgery")))) ok("a new leave request from an ER MO reaches Dr Saeed"); else bad("Nida's leave didn't reach Dr Saeed");
+  const saeed = await open("saeed@example.com"); await saeed.waitForSelector("#lva-lo:not([disabled])", { timeout: 10000 }).catch(() => bad("Dr Saeed can't approve Omar's leave"));
+  await saeed.evaluate(() => document.querySelector("#lv-review").scrollIntoView()); await pic(saeed, "saeed-leave"); await saeed.click("#lva-lo").catch(() => {});
+  if (await until(async () => (await get("leaves/lo")).status === "approved" && !(await get(`rosters/${N}_${ID.omar}`)).shifts[N + "-20"])) ok("Dr Saeed approves an ER MO's leave and the duty comes off the roster"); else bad("lo: " + (await get("leaves/lo")).status);
+  await nida.context().close(); await saeed.context().close(); }
 
 // a
 await mahek.waitForSelector("#lva-la:not([disabled])", { timeout: 10000 }).catch(() => {});
