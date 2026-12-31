@@ -21,6 +21,11 @@ service cloud.firestore {
       return (request.time + duration.value(5, 'h')).year() * 12 + (request.time + duration.value(5, 'h')).month();
     }
     function monthOpen(m) { return isAdmin() || monthNum(m) >= nowMonthNum(); }
+    // Doctors save their own roster for a month until the end of its 6th, Pakistan time (OWN_LAST_DAY in index.html).
+    function ownOpen(m) {
+      return monthNum(m) > nowMonthNum()
+        || (monthNum(m) == nowMonthNum() && (request.time + duration.value(5, 'h')).day() <= 6);
+    }
     function validName() {
       return request.resource.data.name is string
         && request.resource.data.name.trim().size() >= 3 && request.resource.data.name.size() <= 60
@@ -228,13 +233,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Who may save a doctor's roster: a coordinator; the doctor, only while the MSA office hasn't set it (`locked`);
+    // Who may save a doctor's roster: a coordinator; the doctor, until the 6th of that month (and not while an old `locked` is on it);
     // or the doctor's HOD (allotting duties, approving leave), who can't lock or unlock it.
     // Swaps, hand-overs and moves are applied by the coordinator once approved.
     function lockedNow() { return resource != null && resource.data.get('locked', false) == true; }
     function rosterWriter(doctorId) {
       return isAdmin()
-        || (doctorId == uid() && !lockedNow() && request.resource.data.get('locked', false) == false)
+        || (doctorId == uid() && ownOpen(request.resource.data.month) && !lockedNow() && request.resource.data.get('locked', false) == false)
         || (hodOfDoctor(doctorId) == uid() && request.resource.data.get('locked', false) == lockedNow());
     }
     match /rosters/{rosterId} {

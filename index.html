@@ -1509,6 +1509,11 @@ const myDept = () => (app.myDoc && app.myDoc.dept) || "";
 const dutyDept = (id, date, code) => ((state.away[date.slice(0, 7)] || {})[id] || {})[date + "|" + code] || deptOfId(id) || "No department";
 const deptOfId = id => (state.doctors[id] && state.doctors[id].dept) || (app.allDoctors && app.allDoctors[id] && app.allDoctors[id].dept) || "";
 const reqVisible = r => seesAll() || r.from === app.uid || r.to === app.uid || deptOfId(r.from) === myDept();
+/* Doctors upload and edit their own roster for a month until the end of its 6th; from the 7th only the coordinator does (swaps, moves and
+   leave still go through). Keep the day in step with ownOpen() in firestore.rules. */
+const OWN_LAST_DAY = 6;
+const ownClosedOn = (month, today) => month < today.slice(0, 7) || (month === today.slice(0, 7) && +today.slice(8) > OWN_LAST_DAY);
+const ownClosed = (month, id) => !app.canEdit && !app.sample && id === app.uid && ownClosedOn(month, todayKey);
 const lockedForMe = month => isClosed(month) && !app.canEdit && !app.sample;
 function monthDocs(month) { return state.rosters[month] || {}; }
 /* Current + previous month combined, so a night on the last day links to a morning on the 1st. */
@@ -3387,7 +3392,7 @@ function renderMine() {
   const stretches = longStretches(comb, month);
   const flagDays = new Set(); stretches.forEach(st => { flagDays.add(st.from.date); flagDays.add(st.to.date); });
   const msaLock = !app.canEdit && id === app.uid && rosterLocked(month, id);
-  const locked = lockedForMe(month) || msaLock;
+  const locked = lockedForMe(month) || ownClosed(month, id) || msaLock;
   const disabled = !canAct() || locked ? "disabled" : "";
   const who = id === app.uid ? "Your" : esc(docName(id)) + "'s";
   let html = `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))">
@@ -3397,7 +3402,7 @@ function renderMine() {
       <p class="chips-row"><span class="chip"><b>${dutyList(work).length}</b> duties</span><span class="chip"><b>${hoursOf(work)}</b> hours</span><span class="chip"><b>${dutyList(work).filter(x => x.shift === "N").length}</b> nights</span>${saved ? "" : `<span class="chip warn">not uploaded yet</span>`}</p></div>
       ${app.canEdit && sortedDoctors().length > 1 ? `<label class="check" for="edit-for">Editing for <select id="edit-for" data-bind="editFor">${sortedDoctors().map(d => `<option value="${esc(d.uid)}" ${d.uid === id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>` : ""}
     </div>
-    ${msaLock && !lockedForMe(month) ? `<div class="note">Your ${esc(monthLabel(month))} roster isn't open for changes yet. It opens by itself the next time the MSA coordinator uses the app.</div>` : locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : ""}
+    ${ownClosed(month, id) && !lockedForMe(month) ? `<div class="note">Your ${esc(monthLabel(month))} roster closed after ${OWN_LAST_DAY} ${esc(monthLabel(month))}. To change a duty, ask under <b>Swaps &amp; changes</b>. If something is missing or wrong, contact the MSA office.</div>` : msaLock && !lockedForMe(month) ? `<div class="note">Your ${esc(monthLabel(month))} roster isn't open for changes yet. It opens by itself the next time the MSA coordinator uses the app.</div>` : locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : !app.canEdit && !app.sample && id === app.uid ? `<p class="muted small" id="own-until">You can upload or change this roster until <b>${OWN_LAST_DAY} ${esc(monthLabel(month))}</b>. After that, only the MSA office can.</p>` : ""}
     ${datesOf(month).some(holidayOf) ? `<p class="muted small"><span class="hdot" aria-hidden="true"></span> Public holiday: hover or long-press the day to see which one.</p>` : ""}
     ${stale ? `<div class="note bad">This roster changed while you were editing (for example, a swap was accepted). Saving now would overwrite that change. <button class="btn ghost" data-act="discard" id="stale-reset">Start over from the latest</button></div>` : ""}
     ${stretches.map(st => { const stt = extStatus(id, st); return `<div class="note${stt === "approved" ? " ok" : stt === "rejected" ? " bad" : ""}"><b>Extended duty: ${esc(stretchText(st))}.</b> ${stt === "approved" ? "Approved by the MSA." : stt === "pending" ? "Waiting for MSA approval." : stt === "rejected" ? "Not approved by the MSA. Please change these duties so there's a break." : "Duties over " + MAX_STRETCH + " hours need MSA approval: you'll be asked for a reason when you save."}</div>`; }).join("")}
@@ -3499,7 +3504,7 @@ function renderMsaUpload(month) {
   const ids = u ? Object.keys(u.byDoc) : [], missing = u ? sortedDoctors().filter(d => !u.byDoc[d.uid]) : [];
   return `<section class="panel" style="grid-column:1/-1" id="msa-wb">
     <h2>All departments in one Excel file</h2>
-    <p class="muted small">Download the template for ${esc(monthLabel(month))}: one sheet per department, already filled with what's on file. Type M, E or N in each day, then upload the whole file. Every cell is checked before anything is saved. Doctors can still upload or edit their own roster afterwards; every change is logged.</p>
+    <p class="muted small">Download the template for ${esc(monthLabel(month))}: one sheet per department, already filled with what's on file. Type M, E or N in each day, then upload the whole file. Every cell is checked before anything is saved. Doctors can still upload or edit their own roster until the ${OWN_LAST_DAY}th of the month; every change is logged.</p>
     <div class="btns"><button class="btn" data-act="wb-template" id="wb-template" ${busy}>${ic("download", 16)} Download template for ${esc(monthLabel(month))}</button></div>
     <div class="field"><label for="wb-file">Upload the filled-in template</label><input type="file" id="wb-file" accept=".xlsx" ${busy}></div>
     ${u ? `<div class="item"><div class="head"><b>${esc(u.fileName)}</b><span class="muted small">${u.sheets.length} department${u.sheets.length === 1 ? "" : "s"} · ${ids.length} doctors · ${u.sheets.reduce((n, x) => n + x.duties, 0)} duties</span></div>
@@ -3553,7 +3558,7 @@ Dr. Bilal,N,,E,,M,,N</pre></div>
 }
 function renderUpload(month) {
   const u = state.upload && state.upload.month === month ? state.upload : null;
-  const disabled = !canAct() || (!app.canEdit && editTarget() === app.uid && rosterLocked(month, app.uid)) ? "disabled" : "";
+  const disabled = !canAct() || (!app.canEdit && editTarget() === app.uid && (ownClosed(month, app.uid) || rosterLocked(month, app.uid))) ? "disabled" : "";
   const other = u ? Object.entries(u.otherMonths) : [];
   return `<section class="panel">
     <h2>Upload from a file</h2>
@@ -4446,6 +4451,7 @@ const actions = {
 };
 async function saveRosterNow(id, month, need, reason, approved, win) {
   const k = draftKey(month, id), d = state.drafts[k]; if (!d) { waAbort(win); return false; }
+  if (ownClosed(month, id)) { waAbort(win); toast(monthLabel(month) + " closed for uploads after the " + OWN_LAST_DAY + "th. Ask under Swaps & changes, or contact the MSA office."); return false; }
   if (!app.canEdit && id === app.uid && rosterLocked(month, id)) { waAbort(win); toast("Your roster isn't open for changes yet. It opens the next time the MSA coordinator uses the app."); return false; }
   const before = rosterOf(month, id), first = !before, diff = diffShifts(before || {}, d.shifts);
   const ok = await guarded(async () => {

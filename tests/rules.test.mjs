@@ -1,7 +1,8 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import fs from "fs";
 // The current month in Pakistan time (UTC+5), so tests keep working as months close.
-const M = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 7);
+const PK = new Date(Date.now() + 5 * 3600e3).toISOString(), M = new Date(Date.UTC(+PK.slice(0, 4), +PK.slice(5, 7), 1)).toISOString().slice(0, 7); // next month: always open to doctors
+const LAST = +fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8").match(/\.day\(\) <= (\d+)/)[1]; // the last day doctors can save their own roster
 const env = await initializeTestEnvironment({ projectId: "demo-eastridge", firestore: { rules: fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"), host: "127.0.0.1", port: 8080 } });
 await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();
@@ -37,7 +38,8 @@ await t("roster id must match month_doctor", as("amy").doc(`rosters/${M}_ben`).s
 await t("roster updatedBy must be self", as("amy").doc(`rosters/${M}_amy`).set(R("ben")), false);
 await t("approved can't write a closed (past) month", as("amy").doc("rosters/2026-09_amy").set({ month: "2026-09", doctorId: "amy", shifts: {}, updatedBy: "amy" }), false);
 const CUR = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 7); // this month in Pakistan time
-await t("approved can write the current month", as("amy").doc(`rosters/${CUR}_amy`).set({ month: CUR, doctorId: "amy", shifts: {}, updatedBy: "amy" }), true);
+await t("doctor saves this month's roster only until the closing day", as("amy").doc(`rosters/${CUR}_amy`).set({ month: CUR, doctorId: "amy", shifts: {}, updatedBy: "amy" }), +PK.slice(8, 10) <= LAST);
+await t("coordinator saves this month's roster on any day", as("boss").doc(`rosters/${CUR}_amy`).set({ month: CUR, doctorId: "amy", shifts: {}, updatedBy: "boss" }), true);
 await t("coordinator can correct a closed month", as("boss").doc("rosters/2026-09_amy").set({ month: "2026-09", doctorId: "amy", shifts: {}, updatedBy: "boss" }), true);
 await t("approved can't log a change in a closed month", as("amy").collection("requests").add({ type: "move", status: "done", from: "amy", by: "amy", month: "2026-09" }), false);
 const ANN = { active: true, text: "Upload December rosters by 20 Nov", level: "important", until: "", updatedAt: 1, updatedBy: "boss" };
