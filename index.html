@@ -213,7 +213,7 @@ h2.has-ic { display: flex; align-items: center; gap: 10px; }
 .btn:active:not(:disabled), .tab:active, .chip.mine:active, .chip-btn:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .sk::after { animation: none; } .btn:active, .tab:active { transform: none; } }
 /* roster: initials, today's row */
-.av { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: .58rem; font-weight: 800; letter-spacing: .02em; color: #fff; background: hsl(var(--h) 52% 42%); margin-left: -4px; }
+.av { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: .58rem; font-weight: 800; letter-spacing: .02em; color: #fff; background: hsl(var(--h) 55% 31%); margin-left: -4px; }
 .chip { padding-left: 6px; } .chip .cn { overflow: hidden; text-overflow: ellipsis; }
 .board .bc.today { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
 .cs-phone { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: -2px; }
@@ -302,10 +302,7 @@ details.cs-group[open] .cs-chev { transform: rotate(-135deg); margin-bottom: -3p
 .vseg button { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 7px 16px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer; transition: background-color .2s, color .2s, transform .12s; }
 .vseg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 2px 6px rgba(4,31,52,.25); }
 .vseg button:active { transform: scale(.96); }
-.vnew { position: absolute; top: -9px; right: -6px; padding: 1px 6px; border-radius: 999px; background: var(--brand-red); color: #fff; font-size: .6rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 0 0 2px var(--surface); animation: vnew 1.8s ease-in-out infinite; }
-@keyframes vnew { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
-@media (prefers-reduced-motion: reduce) { .vnew { animation: none; } }
-@media (max-width: 640px) { .bar { gap: 10px; } .month h2 { min-width: 0; font-size: 1.15rem; white-space: nowrap; padding-inline: 4px; } #view-seg { flex: 1 0 100%; } .vseg { display: flex; width: 100%; } .vseg button { flex: 1; justify-content: center; padding: 9px 12px; font-size: .92rem; } .vnew { right: 10px; } }
+@media (max-width: 640px) { .bar { gap: 10px; } .month h2 { min-width: 0; font-size: 1.15rem; white-space: nowrap; padding-inline: 4px; } #view-seg { flex: 1 0 100%; } .vseg { display: flex; width: 100%; } .vseg button { flex: 1; justify-content: center; padding: 9px 12px; font-size: .92rem; } }
 .week { display: grid; gap: 12px; }
 .wk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wk-title { display: grid; justify-items: center; } .wk-title b { font-family: var(--f-display); font-size: 1.15rem; }
@@ -418,7 +415,7 @@ button.chip { font: inherit; font-size: 0.8rem; font-weight: 600; }
 .cday .dn { font-family: var(--f-display); font-weight: 600; font-size: 0.85rem; font-variant-numeric: tabular-nums; padding-left: 2px; }
 .cday.blank { border: 0; background: transparent; }
 .tg { border: 1px dashed var(--line); background: transparent; border-radius: 5px; padding: 2px 0; font-weight: 700; font-size: 0.75rem; cursor: pointer; color: var(--muted); width: 100%; }
-.tg:not(.on) { border-color: transparent; color: color-mix(in srgb, var(--muted) 40%, transparent); } /* empty slots fade so your duties stand out */
+.tg:not(.on) { border-color: transparent; color: var(--muted); font-weight: 500; } /* empty slots are plain, so your filled-in duties stand out */
 .tg:hover { border-style: solid; }
 .tg.on { border-style: solid; font-size: .8rem; box-shadow: 0 1px 0 var(--line); }
 .tg.on.M { color: var(--m); background: var(--m-bg); border-color: var(--m-line); }
@@ -855,7 +852,7 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
 /* ---------- version 2: bigger titles, rounder cards, account menu, next-duty card, rings, tiles ---------- */
-:root { --m-c: #e8a317; --e-c: #e0704f; --n-c: #7b7fe6; }
+:root { --m-c: #f6b93b; --e-c: #f28f70; --n-c: #3a3f9e; --m-on: #1b1300; --e-on: #2b0c02; --n-on: #fff; }
 :root { --r: 18px; }
 .panel { box-shadow: 0 1px 2px rgba(4,31,52,.04), 0 6px 20px rgba(4,31,52,.05); }
 .page-title { margin: 6px 2px 0; font-family: var(--f-display); font-size: clamp(1.8rem, 5vw, 2.2rem); line-height: 1.1; letter-spacing: -.01em; }
@@ -897,9 +894,9 @@ ul.plain { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .cday { border-radius: 14px; }
 .cday.d-M { background: var(--m-bg); border-color: var(--m-line); } .cday.d-E { background: var(--e-bg); border-color: var(--e-line); } .cday.d-N { background: var(--n-bg); border-color: var(--n-line); }
 .cday.today { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
-.cday.past { opacity: .6; }
+.cday.past { opacity: .82; }
 .tg { border-radius: 999px; }
-.tg.on.M { background: var(--m-c); color: #fff; border-color: transparent; } .tg.on.E { background: var(--e-c); color: #fff; border-color: transparent; } .tg.on.N { background: var(--n-c); color: #fff; border-color: transparent; }
+.tg.on.M { background: var(--m-c); color: var(--m-on); border-color: transparent; } .tg.on.E { background: var(--e-c); color: var(--e-on); border-color: transparent; } .tg.on.N { background: var(--n-c); color: #fff; border-color: transparent; }
 /* Leave: rings of days left (the faint part is waiting for approval) */
 .lv-bal.rings .lv-tile { justify-items: center; text-align: center; gap: 2px; padding: 14px 6px; border-radius: 20px; --rc: var(--accent); }
 .lv-bal.rings .ring-annual { --rc: var(--m-c); } .lv-bal.rings .ring-sick { --rc: var(--e-c); } .lv-bal.rings .lv-tile.over { --rc: var(--bad); }
@@ -1093,7 +1090,7 @@ h1, .page-title { font-weight: 800; letter-spacing: -.025em; }
 }
 /* next duty: the card takes the colour of the shift */
 .panel.mynext { border: 0; padding: 20px; border-radius: 26px; gap: 18px; --on: #1b1300; color: var(--on); box-shadow: 0 14px 34px rgba(4,31,52,.22); }
-.panel.mynext.s-M { background: #f6b93b; } .panel.mynext.s-E { background: #f28f70; --on: #2b0c02; } .panel.mynext.s-N { background: #3a3f9e; --on: #fff; }
+.panel.mynext.s-M { background: var(--m-c); } .panel.mynext.s-E { background: var(--e-c); --on: var(--e-on); } .panel.mynext.s-N { background: var(--n-c); --on: var(--n-on); }
 .panel.mynext.none { background: var(--surface); --on: var(--ink); }
 .panel.mynext:not(.none) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .mn-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
@@ -1138,6 +1135,34 @@ h1, .page-title { font-weight: 800; letter-spacing: -.025em; }
   .masthead.lap .dayline { display: none; }
   .masthead.lap ~ main { margin-top: -78px; }
   .masthead.lap .brand { height: 196px; }
+}
+/* ---------- audit: easier to read and tap ---------- */
+.tg { min-height: 28px; font-size: .84rem; }
+.chip .av { width: 20px; height: 20px; font-size: .64rem; letter-spacing: 0; }
+.wd.my-M { background: var(--m-c); color: var(--m-on); } .wd.my-E { background: var(--e-c); color: var(--e-on); } .wd.my-N { background: var(--n-c); color: var(--n-on); }
+.wd[class*="my-"] b { color: inherit; } .wd[class*="my-"] .dots i { box-shadow: 0 0 0 1.5px var(--surface); }
+.wd[class*="my-"].on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--accent); } /* the chosen day keeps its shift colour and gets a ring */
+.wd.today b { text-decoration: underline; text-decoration-thickness: 2.5px; text-underline-offset: 3px; }
+.whole .wk-strip { gap: 5px; } .whole .wd:nth-child(n+8) .wdn { display: none; } .whole .wd { align-content: end; } .whole .wd.out { visibility: hidden; }
+.whole .wd.out:nth-child(-n+7) { visibility: visible; opacity: 1; } .whole .wd.out b, .whole .wd.out .dots { visibility: hidden; }
+.whole .dots { justify-content: center; } .whole .dots i:not(.f-gap) { display: none; } .whole .dots .f-gap { background: #d92d20; }
+.pop .pill { justify-self: start; }
+.wk-key { margin: -4px 2px 0; }
+html:not(.newyear):not(.iqbal) .hero-copy .eyebrow { display: none; } /* the logo above already says it */
+@media (min-width: 860px) { /* every page is in the bar just above, so no shortcuts */
+  #home > .quick { display: none; }
+  #home > .hm-stats:first-child { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); }
+  #home > .mynext ~ .hm-stats, #home > .mynext ~ .mystats { align-self: stretch; align-content: stretch; }
+  #home > .mynext + .onduty { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .tg { min-height: 32px; font-size: .84rem; } .cday { padding: 3px 2px; }
+  .chip.mine { min-height: 36px; align-items: center; }
+  .od-now, .od-next { position: relative; padding-left: 112px !important; min-height: 34px; }
+  .od-label { position: absolute; left: 0; top: 9px; width: 108px; }
+  .od-now .gaptag, .od-next .gaptag { padding-top: 6px; }
+  .od-next.od-other { min-height: 0; padding: 0 !important; }
+  .sw-tiles:has(> .tile:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* ---------- New Year, 1 to 7 January (class set at the top of the page) ---------- */
 .ny-fx, .wl-year { display: none; }
@@ -3345,13 +3370,12 @@ function avatar(id) {
 }
 /* Week view (day by day): doctors on phones get it by default; the choice is remembered on the device. */
 function renderViewSeg() {
-  let tried = false; try { tried = localStorage.getItem("board-view") !== null; } catch (_) {}
-  return `<div class="vseg" role="group" aria-label="Roster view">${[["month", "Month", "roster"], ["week", "Week", "week"]].map(([k, l, i]) => `<button data-act="board-view" data-view="${k}" id="view-${k}" aria-pressed="${boardView() === k}">${ic(i, 17)}<span>${l}</span>${k === "week" && !tried ? `<span class="vnew">New</span>` : ""}</button>`).join("")}</div>`;
+  return `<div class="vseg" role="group" aria-label="Roster view">${[["month", "Month", "roster"], ["week", "Week", "week"]].map(([k, l, i]) => `<button data-act="board-view" data-view="${k}" id="view-${k}" aria-pressed="${boardView() === k}">${ic(i, 17)}<span>${l}</span></button>`).join("")}</div>`;
 }
 function boardView() {
   if (state.boardView) return state.boardView;
   try { const v = localStorage.getItem("board-view"); if (v === "week" || v === "month") return (state.boardView = v); } catch (_) {}
-  return (state.boardView = !app.canEdit && matchMedia("(max-width: 640px)").matches ? "week" : "month");
+  return (state.boardView = !app.canEdit && phoneMq.matches ? "week" : "month");
 }
 const isoAdd = (date, n) => { const [y, m, d] = date.split("-").map(Number), t = new Date(Date.UTC(y, m - 1, d + n)); return ymd(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); };
 const mondayOf = date => isoAdd(date, -((dow(date) + 6) % 7));
@@ -3360,24 +3384,31 @@ function weekDay(month) {
   if (!d || d.slice(0, 7) !== month) d = todayKey.slice(0, 7) === month ? todayKey : month + "-01";
   return (state.weekDay = d);
 }
-function renderWeek(month, cellOf) {
-  const sel = weekDay(month), mon = mondayOf(sel), days = Array.from({ length: 7 }, (_, i) => isoAdd(mon, i));
+/* Whole month: the same day picker as the week view, with every week of the month in it (used for Month on phones). */
+const phoneMq = matchMedia("(max-width: 640px)");
+phoneMq.addEventListener("change", () => { if (state.tab === "board" && !app.loading && boardView() === "month") render(); });
+function renderWeek(month, cellOf, whole) {
+  const all = datesOf(month), sel = weekDay(month), mon = mondayOf(whole ? all[0] : sel), days = Array.from({ length: whole ? Math.ceil(((dow(all[0]) + 6) % 7 + all.length) / 7) * 7 : 7 }, (_, i) => isoAdd(mon, i));
+  const mineDoc = rosterOf(month, app.uid) || {}; let anyMine = false, anyGap = false;
   const label = d => +d.slice(8) + " " + MON_SHORT[+d.slice(5, 7) - 1];
   const thisWeek = mondayOf(todayKey) === mon ? "This week" : mondayOf(isoAdd(todayKey, 7)) === mon ? "Next week" : mondayOf(isoAdd(todayKey, -7)) === mon ? "Last week" : "";
   const strip = days.map(d => {
-    const inM = d.slice(0, 7) === month, dots = inM ? SHIFTS.map(sh => { const c = cellOf(d, sh); return `<i class="${c.on.length ? "f-" + sh.code : c.gap && !c.cby ? "f-gap" : ""}"></i>`; }).join("") : "";
+    const inM = d.slice(0, 7) === month, dots = inM ? SHIFTS.map(sh => { const c = cellOf(d, sh), gap = c.gap && !c.cby; if (gap) anyGap = true; return `<i class="${c.on.length ? "f-" + sh.code : gap ? "f-gap" : ""}"></i>`; }).join("") : "";
+    const my = inM && SHIFTS.find(sh => hasDuty(mineDoc, d, sh.code)); if (my) anyMine = true;
     const hol = inM && holidayOf(d);
-    return `<button class="wd${d === sel ? " on" : ""}${d === todayKey ? " today" : ""}${inM ? "" : " out"}${hol ? " hol" : ""}" data-act="week-day" data-date="${d}" ${inM ? "" : "disabled"} aria-pressed="${d === sel}" aria-label="${esc(fmtDate(d))}${hol ? ", " + esc(hol) : ""}">
+    return `<button class="wd${d === sel ? " on" : ""}${d === todayKey ? " today" : ""}${inM ? "" : " out"}${hol ? " hol" : ""}${my ? " my-" + my.code : ""}" data-act="week-day" data-date="${d}" ${inM ? "" : "disabled"} aria-pressed="${d === sel}" aria-label="${esc(fmtDate(d))}${hol ? ", " + esc(hol) : ""}${my ? ", you're on " + my.name : ""}">
       <span class="wdn">${DOW[dow(d)]}</span><b>${+d.slice(8)}</b><span class="dots">${dots}</span></button>`;
   }).join("");
   const hol = holidayOf(sel);
   const shifts = SHIFTS.map(sh => { const c = cellOf(sel, sh);
     return `<section class="wsh s-${sh.code}${c.gap && !c.cby ? " gap" : ""}${c.cby ? " covered" : ""}"><header><span>${sh.name}</span><span class="mono">${sh.time}${sh.code === "N" ? " +1" : ""}</span></header><div class="wbody">${c.inner}</div></section>`; }).join("");
-  return `<div class="week">
-    <div class="wk-head"><button class="iconbtn" data-act="week-step" data-d="-7" aria-label="Previous week">‹</button>
+  const key = [anyMine ? "Coloured days are yours." : "", anyGap ? "A red dot is a shift nobody covers." : ""].filter(Boolean).join(" ");
+  return `<div class="week${whole ? " whole" : ""}">
+    ${whole ? "" : `<div class="wk-head"><button class="iconbtn" data-act="week-step" data-d="-7" aria-label="Previous week">‹</button>
       <div class="wk-title"><b>${label(days[0])} – ${label(days[6])}</b>${thisWeek ? `<span class="muted small">${thisWeek}</span>` : ""}</div>
-      <button class="iconbtn" data-act="week-step" data-d="7" aria-label="Next week">›</button></div>
-    <div class="wk-strip" role="group" aria-label="Days of the week">${strip}</div>
+      <button class="iconbtn" data-act="week-step" data-d="7" aria-label="Next week">›</button></div>`}
+    <div class="wk-strip" role="group" aria-label="${whole ? "Days of the month" : "Days of the week"}">${strip}</div>
+    ${key ? `<p class="muted small wk-key">${key}</p>` : ""}
     <h3 class="wk-day">${esc(fmtDate(sel))}${(() => { const a = state.onleave.filter(x => x.from <= sel && sel <= x.to); return a.length ? ` <span class="lvtag">${ic("leave", 12)} On leave: ${a.map(x => esc(docName(x.uid))).join(", ")}</span>` : ""; })()}${sel === todayKey ? ` <span class="pill done">Today</span>` : ""}${hol ? ` <span class="hname"><span class="hdot" aria-hidden="true"></span>${esc(hol)}</span>` : ""}</h3>
     <div class="wk-shifts">${shifts}</div>
   </div>`;
@@ -3452,7 +3483,7 @@ function renderBoard() {
     const inner = `${cby ? `<span class="covtag">Covered by ${esc(docName(cby))} (${esc(dutyDept(cby, date, s.code))})</span>` : gap ? `<span class="gaptag">Uncovered</span>${canAllot(deptSel, date) ? `<button class="chip-btn allot-btn" data-act="allot-open" data-date="${date}" data-shift="${s.code}" data-dept="${esc(deptSel)}">${ic("user", 13)} Allot</button>` : ""}` : ""}${people || (gap ? "" : `<span class="none" aria-label="No one">–</span>`)}`;
     return { on, gap, cby, inner };
   };
-  if (boardView() === "week") return html + renderWeek(month, cellOf);
+  if (boardView() === "week" || phoneMq.matches) return html + renderWeek(month, cellOf, boardView() === "month");
   html += `<div class="boardwrap"><div class="board" role="table" aria-label="Duty roster for ${esc(monthLabel(month))}">
     <div role="row" class="brow"><div class="bh" role="columnheader">Date</div>${SHIFTS.map(s => `<div class="bh sh-${s.code}" role="columnheader">${s.name}<span class="mono">${s.time}</span></div>`).join("")}</div>`;
   // This month starts at today; earlier days are one tap away.
