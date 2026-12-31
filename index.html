@@ -1495,7 +1495,8 @@ const validDocName = n => typeof n === "string" && n.trim().length >= 3 && /[a-z
 const docName = id => { const d = state.doctors[id] || (!app.sample && app.allDoctors && app.allDoctors[id]); return d && validDocName(d.name) ? d.name.trim() : !d && !Object.keys(app.allDoctors || {}).length && !app.sample ? "Loading…" : d ? "Doctor with no name on profile" : "Account not found"; };
 const me = () => state.doctors[app.uid];
 const rosterOf = (month, id) => (state.rosters[month] || {})[id];
-/* A roster the MSA office has set (Excel upload or a coordinator's edit) is locked: the doctor changes it only through requests the coordinator approves. */
+/* Every doctor may upload and edit their own roster, whoever saved it last. Rosters used to be locked once the MSA office had set them;
+   openRosters() clears those old locks. Until it has, the database refuses the doctor's save, so the screen says so. */
 const rosterLocked = (month, id) => !app.sample && !!((state.locks || {})[month] || {})[id];
 const canAct = () => !app.readOnly && (app.sample || app.phase === "app");
 /* A month closes when it's over (Pakistan time). After that only coordinators can change it; firestore.rules enforces the same. */
@@ -1758,12 +1759,12 @@ const store = {
   },
   async getRoster(month, id) { return (await store.getRosterDoc(month, id)).shifts; },
   // The saved roster document. `via` names the accepted request when saving a colleague's roster (the rules check it).
-  rosterData(month, id, shifts, away, via, locked) {
+  rosterData(month, id, shifts, away, via) {
     shifts = onlyMonth(shifts, month);
     // keep each remaining duty's department; drop entries for duties that were removed
     const src = away || (state.away[month] || {})[id] || {}, kept = {};
     for (const k in src) { const [d, c] = k.split("|"); if (hasDuty(shifts, d, c) && src[k] !== deptOfId(id)) kept[k] = src[k]; }
-    const lock = locked !== undefined ? locked : app.canEdit || rosterLocked(month, id); // a coordinator's save locks it; nobody else can unlock it
+    const lock = !app.canEdit && rosterLocked(month, id); // a coordinator's save clears an old lock; nobody else can
     return { month, doctorId: id, shifts, away: kept, updatedAt: Date.now(), updatedBy: app.uid, locked: !!lock, ...(via ? { via } : {}) };
   },
   async saveRoster(month, id, shifts, away) {
@@ -1792,8 +1793,8 @@ const store = {
       if (plan.error) { t.update(refR, { status: "failed", reason: plan.error, ...stamp }); return { error: plan.error }; }
       const aw = awayAfter(r, docA, sB ? docB : null);
       t.update(refR, { status: "accepted", ...stamp });
-      if (r.type !== "move") t.set(ref(r.to), store.rosterData(r.month, r.to, plan.B, aw.B, r.id, true));
-      t.set(ref(r.from), store.rosterData(r.month, r.from, plan.A, aw.A, r.id, true));
+      if (r.type !== "move") t.set(ref(r.to), store.rosterData(r.month, r.to, plan.B, aw.B, r.id));
+      t.set(ref(r.from), store.rosterData(r.month, r.from, plan.A, aw.A, r.id));
       return { A: docA.shifts, B: docB.shifts, plan };
     }));
   },
@@ -1928,7 +1929,7 @@ function render() {
   if (mustCompleteProfile() && !state.profileOpen) { state.profile = { name: app.myDoc.name || "", dept: app.myDoc.dept || "", designation: app.myDoc.designation || "", phone: app.myDoc.phone || "" }; state.profileOpen = true; }
   if (mustCompleteProfile() || needHodChoice()) $("#tabs").innerHTML = "";
   { const mp = $("#more-pop"), html = inApp ? renderMore() : ""; if (mp.dataset.html !== html) { mp.dataset.html = html; mp.innerHTML = html; } }
-  if (inApp && !app.sample && app.phase === "app" && leaveTabOn()) { subscribeLeaves(); syncErMos(); }
+  if (inApp && !app.sample && app.phase === "app" && leaveTabOn()) { subscribeLeaves(); syncErMos(); openRosters(); }
   if (inApp && state.tab === "rounds" && isRounds()) ensureRounds();
   $("#main").innerHTML = !inApp ? renderGate() : mustCompleteProfile() ? "" : needHodChoice() ? renderHodPrompt() : app.loading ? `<div class="skel" aria-label="Loading the roster" role="status"><span class="sk sk-h"></span><span class="sk"></span><span class="sk"></span><span class="sk sk-s"></span><div class="sk-grid">${"<span class=\"sk\"></span>".repeat(12)}</div></div>` :
     state.tab === "board" ? renderBoard() : state.tab === "mine" ? renderMine() : state.tab === "changes" ? renderChanges() :
@@ -2237,6 +2238,17 @@ async function syncErMos() {
     lvs.slice(0, 200).forEach(l => b.update(col("leaves").doc(l.id), { group: "surgery", hodUid: hod }));
     await b.commit(); erMoSync = false;
   } catch (e) { console.warn("ER MO heads of department not saved:", e); } // tried again when the app is next opened
+}
+/* Once per visit, the coordinator's app clears old locks on this month's and later rosters (see rosterLocked). */
+let rostersOpened = false;
+async function openRosters() {
+  if (rostersOpened || !app.isAdmin || app.sample || !app.db) return;
+  rostersOpened = true;
+  try {
+    const snap = await app.db.collection("rosters").where("locked", "==", true).get(), old = snap.docs.filter(d => !isClosed(d.data().month));
+    const res = await Promise.allSettled(old.map(d => d.ref.update({ locked: false, updatedBy: app.uid }))), bad = res.filter(r => r.status === "rejected");
+    if (bad.length) console.warn(bad.length + " roster(s) not unlocked:", bad[0].reason);
+  } catch (e) { rostersOpened = false; console.warn("Rosters not unlocked:", e); }
 }
 const leaveTabOn = () => !app.sample && (canApplyLeave() || myHodGroups().length > 0 || app.isAdmin);
 function renderHodPrompt() {
@@ -3385,7 +3397,7 @@ function renderMine() {
       <p class="chips-row"><span class="chip"><b>${dutyList(work).length}</b> duties</span><span class="chip"><b>${hoursOf(work)}</b> hours</span><span class="chip"><b>${dutyList(work).filter(x => x.shift === "N").length}</b> nights</span>${saved ? "" : `<span class="chip warn">not uploaded yet</span>`}</p></div>
       ${app.canEdit && sortedDoctors().length > 1 ? `<label class="check" for="edit-for">Editing for <select id="edit-for" data-bind="editFor">${sortedDoctors().map(d => `<option value="${esc(d.uid)}" ${d.uid === id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>` : ""}
     </div>
-    ${msaLock && !lockedForMe(month) ? `<div class="note">Your ${esc(monthLabel(month))} roster was set by the MSA office. To change a duty, ask under <b>Swaps &amp; changes</b>; the MSA approves every change.</div>` : locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : ""}
+    ${msaLock && !lockedForMe(month) ? `<div class="note">Your ${esc(monthLabel(month))} roster isn't open for changes yet. It opens by itself the next time the MSA coordinator uses the app.</div>` : locked ? `<div class="note">${esc(monthLabel(month))} is over and closed. Only a coordinator can change it now.</div>` : isClosed(month) && !app.sample ? `<div class="note">${esc(monthLabel(month))} is closed for doctors. As coordinator you can still correct it.</div>` : ""}
     ${datesOf(month).some(holidayOf) ? `<p class="muted small"><span class="hdot" aria-hidden="true"></span> Public holiday: hover or long-press the day to see which one.</p>` : ""}
     ${stale ? `<div class="note bad">This roster changed while you were editing (for example, a swap was accepted). Saving now would overwrite that change. <button class="btn ghost" data-act="discard" id="stale-reset">Start over from the latest</button></div>` : ""}
     ${stretches.map(st => { const stt = extStatus(id, st); return `<div class="note${stt === "approved" ? " ok" : stt === "rejected" ? " bad" : ""}"><b>Extended duty: ${esc(stretchText(st))}.</b> ${stt === "approved" ? "Approved by the MSA." : stt === "pending" ? "Waiting for MSA approval." : stt === "rejected" ? "Not approved by the MSA. Please change these duties so there's a break." : "Duties over " + MAX_STRETCH + " hours need MSA approval: you'll be asked for a reason when you save."}</div>`; }).join("")}
@@ -3420,8 +3432,7 @@ function renderMine() {
 }
 /* ---------- the MSA roster workbook: every department in one Excel file ----------
    Download the template (one sheet per department, one row per doctor, one column per day, pre-filled with what's on file),
-   fill it in, upload it. Every cell is checked first; nothing is saved while anything is wrong. Saved rosters are locked:
-   doctors change them only through requests the coordinator approves. */
+   fill it in, upload it. Every cell is checked first; nothing is saved while anything is wrong. */
 const WB_TITLE = "Eastridge duty roster";
 async function downloadRosterTemplate(month) {
   const XLSX = await loadXLSX(), wb = XLSX.utils.book_new(), days = datesOf(month);
@@ -3488,7 +3499,7 @@ function renderMsaUpload(month) {
   const ids = u ? Object.keys(u.byDoc) : [], missing = u ? sortedDoctors().filter(d => !u.byDoc[d.uid]) : [];
   return `<section class="panel" style="grid-column:1/-1" id="msa-wb">
     <h2>All departments in one Excel file</h2>
-    <p class="muted small">Download the template for ${esc(monthLabel(month))}: one sheet per department, already filled with what's on file. Type M, E or N in each day, then upload the whole file. Every cell is checked before anything is saved. Rosters saved here are locked: doctors can only change them through requests you approve.</p>
+    <p class="muted small">Download the template for ${esc(monthLabel(month))}: one sheet per department, already filled with what's on file. Type M, E or N in each day, then upload the whole file. Every cell is checked before anything is saved. Doctors can still upload or edit their own roster afterwards; every change is logged.</p>
     <div class="btns"><button class="btn" data-act="wb-template" id="wb-template" ${busy}>${ic("download", 16)} Download template for ${esc(monthLabel(month))}</button></div>
     <div class="field"><label for="wb-file">Upload the filled-in template</label><input type="file" id="wb-file" accept=".xlsx" ${busy}></div>
     ${u ? `<div class="item"><div class="head"><b>${esc(u.fileName)}</b><span class="muted small">${u.sheets.length} department${u.sheets.length === 1 ? "" : "s"} · ${ids.length} doctors · ${u.sheets.reduce((n, x) => n + x.duties, 0)} duties</span></div>
@@ -4283,12 +4294,12 @@ const actions = {
       for (const id of ids) {
         state.deptSaving = "Saving " + (done + 1) + " of " + ids.length + "…"; render();
         const before = onlyMonth(await store.getRoster(month, id), month), after = u.byDoc[id], diff = diffShifts(before, after);
-        await store.saveRoster(month, id, after); // a coordinator's save locks the roster
+        await store.saveRoster(month, id, after);
         if (diff.added || diff.removed) await store.addRequest({ type: "edit", status: "done", month, from: id, added: diff.added, removed: diff.removed, first: !rosterOf(month, id), bulk: true, decidedAt: Date.now() });
         await recordExtended(id, needsApproval(id, { ...(rosterOf(addMonths(month, -1), id) || {}), ...after }, month), "Entered by the MSA", true);
         delete state.drafts[draftKey(month, id)]; done++;
       }
-    }, "Saved and locked the rosters of " + ids.length + " doctor" + (ids.length === 1 ? "" : "s") + " for " + monthLabel(month) + ".");
+    }, "Saved the rosters of " + ids.length + " doctor" + (ids.length === 1 ? "" : "s") + " for " + monthLabel(month) + ".");
     state.deptSaving = "";
     if (ok) state.msaUpload = null; else if (done) toast("Saved " + done + " of " + ids.length + " doctors before the error. Upload the same file again to finish.");
     render();
@@ -4435,7 +4446,7 @@ const actions = {
 };
 async function saveRosterNow(id, month, need, reason, approved, win) {
   const k = draftKey(month, id), d = state.drafts[k]; if (!d) { waAbort(win); return false; }
-  if (!app.canEdit && id === app.uid && rosterLocked(month, id)) { waAbort(win); toast("Your roster was set by the MSA office. Ask for changes under Swaps & changes."); return false; }
+  if (!app.canEdit && id === app.uid && rosterLocked(month, id)) { waAbort(win); toast("Your roster isn't open for changes yet. It opens the next time the MSA coordinator uses the app."); return false; }
   const before = rosterOf(month, id), first = !before, diff = diffShifts(before || {}, d.shifts);
   const ok = await guarded(async () => {
     await store.saveRoster(month, id, d.shifts);
@@ -4483,6 +4494,16 @@ document.addEventListener("input", e => {
   if (path === "deptPaste") { const b = $("#dept-read-paste"); if (b) b.disabled = app.busy || !el.value.trim(); }
   if (path === "boardQ") state.boardPick = "";
   if (["csQ", "teamQ", "rollQ", "boardQ"].includes(path)) render(); // search as you type
+});
+/* A live update redraws the page, file buttons included. If that happens while someone is still choosing a file, the choice
+   arrives on the old button, so pass it on to the new one. */
+document.addEventListener("click", e => {
+  const old = e.target; if (!old || old.type !== "file" || !old.id) return;
+  old.onchange = () => {
+    if (old.isConnected) return;
+    const now = document.getElementById(old.id); if (!now) { toast("The page changed while you were choosing the file. Please choose it again."); return; }
+    now.files = old.files; now.dispatchEvent(new Event("change", { bubbles: true }));
+  };
 });
 document.addEventListener("change", async e => {
   const el = e.target;

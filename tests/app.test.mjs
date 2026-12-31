@@ -27,7 +27,8 @@ await db0(async db => {
   await ros(P, ID.sana, { [lastP]: ["M"] }); await ros(M, ID.sana, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {}); await ros(M, ID.bilal, t1.slice(0, 7) === M ? { [t1]: ["E"] } : {});
   if (t1.slice(0, 7) !== M) { await ros(N, ID.sana, { [t1]: ["E"], [n10]: ["N"], [n12]: ["N"] }); await ros(N, ID.bilal, { [t1]: ["E"] }); } else await ros(N, ID.sana, { [n10]: ["N"], [n12]: ["N"] });
   // ER MOs: Omar had chosen Dr Mahek and is waiting for leave; Nida never chose. Both work the same shift, so Omar's leave is covered
-  await ros(N, ID.omar, { [N + "-20"]: ["M"] }); await ros(N, ID.nida, { [N + "-20"]: ["M"] });
+  await ros(N, ID.omar, { [N + "-20"]: ["M"] }); await ros(N, ID.nida, { [N + "-20"]: ["M"] }); await db.doc(`rosters/${N}_${ID.nida}`).update({ locked: true }); // locked by an earlier version
+  await db.doc(`rosters/${P}_${ID.sana}`).update({ locked: true });
   await db.doc("leaves/lo").set({ uid: ID.omar, name: "Dr. Omar Khan", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "casual", from: N + "-20", to: N + "-20", reason: "Family", status: "pending", relief: {}, createdAt: 4 });
   // a: sick leave that began last month (closed now), waiting for the HOD
   await db.doc("leaves/la").set({ uid: ID.sana, name: "Dr. Sana Malik", dept: "ER", group: "medicine", hodUid: ID.mahek, type: "sick", from: lastP, to: t1, reason: "Fever", status: "pending", relief: {}, createdAt: 1 });
@@ -68,6 +69,12 @@ const mahek = await open("mahek@example.com"), sana = await open("sana@example.c
   await nida.evaluate(() => document.querySelector("#lv-form").scrollIntoView()); await pic(nida, "mo-form");
   await nida.fill('[data-bind="lv.reason"]', "Family"); await nida.fill("#lv-from", N + "-25"); await nida.fill("#lv-to", N + "-25"); await nida.evaluate(() => { actions["lv-submit"](); });
   if (await until(async () => db0(async db => (await db.collection("leaves").where("uid", "==", ID.nida).get()).docs.some(d => d.data().hodUid === ID.saeed && d.data().group === "surgery")))) ok("a new leave request from an ER MO reaches Dr Saeed"); else bad("Nida's leave didn't reach Dr Saeed");
+  // every doctor can upload their own roster, even one an earlier version had locked; finished months stay closed
+  if (await until(async () => (await get(`rosters/${N}_${ID.nida}`)).locked === false) && (await get(`rosters/${P}_${ID.sana}`)).locked === true) ok("the coordinator's app unlocks this month's and later rosters, not finished ones"); else bad("rosters not unlocked");
+  await nida.evaluate(() => { state.waPrompt = null; actions.tab({ dataset: { tab: "mine" } }); }); await nida.evaluate(m => { actions["goto-month"]({ dataset: { month: m } }); }, N); await nida.waitForTimeout(800); await nida.waitForSelector("#file-in:not([disabled])", { timeout: 10000 }).catch(() => bad("Nida can't upload a file"));
+  const [chooser] = await Promise.all([nida.waitForEvent("filechooser"), nida.click("#file-in")]); await nida.evaluate(() => { render(); }); // a live update arrives while the file is being chosen
+  await chooser.setFiles({ name: "roster.csv", mimeType: "text/csv", buffer: Buffer.from(`Date,Shift\n${N}-20,M\n${N}-22,E\n`) }); await nida.click("#up-replace"); await pic(nida, "own-roster"); await nida.click("#save-roster");
+  if (await until(async () => ((await get(`rosters/${N}_${ID.nida}`)).shifts[N + "-22"] || []).includes("E"))) ok("a doctor uploads their own roster from a file, over one the MSA office had set"); else bad("Nida's upload wasn't saved");
   const saeed = await open("saeed@example.com"); await saeed.waitForSelector("#lva-lo:not([disabled])", { timeout: 10000 }).catch(() => bad("Dr Saeed can't approve Omar's leave"));
   await saeed.evaluate(() => document.querySelector("#lv-review").scrollIntoView()); await pic(saeed, "saeed-leave"); await saeed.click("#lva-lo").catch(() => {});
   if (await until(async () => (await get("leaves/lo")).status === "approved" && !(await get(`rosters/${N}_${ID.omar}`)).shifts[N + "-20"])) ok("Dr Saeed approves an ER MO's leave and the duty comes off the roster"); else bad("lo: " + (await get("leaves/lo")).status);
@@ -105,7 +112,7 @@ await boss.waitForFunction(() => awaitingMsa().some(r => r.id === "s1"), null, {
 await boss.evaluate(() => actions["msa-approve"]({ dataset: { id: "s1" } }));
 { const r = await until(async () => (await get("requests/s1"))?.status === "accepted" && get("requests/s1"));
   const a = await get(`rosters/${N}_${ID.bilal}`), b = await get(`rosters/${N}_${ID.hina}`);
-  if (r && !(a.shifts[N + "-16"] || []).includes("E") && (b?.shifts[N + "-16"] || []).includes("E") && a.locked && b.locked) ok("coordinator approves: the duty moves on both rosters, which are then locked");
+  if (r && !(a.shifts[N + "-16"] || []).includes("E") && (b?.shifts[N + "-16"] || []).includes("E") && !a.locked && !b.locked) ok("coordinator approves: the duty moves on both rosters, which stay open to their doctors");
   else bad("s1: request " + (await get("requests/s1"))?.status + ", Bilal " + JSON.stringify(a.shifts) + ", Hina " + JSON.stringify(b && b.shifts)); }
 // f: Hina and Sana both agree to take Bilal's Morning; approving both at the same moment gives it to only one
 await sana.waitForFunction(() => pendingForMe().some(r => r.id === "s3"), null, { timeout: 10000 }).catch(() => bad("Sana doesn't see request s3"));
@@ -120,9 +127,10 @@ const [h, s] = await Promise.all([race("s2")(boss), race("s3")(boss2)]);
   const st = [(await get("requests/s2")).status, (await get("requests/s3")).status].sort().join(",");
   if (!has(a) && holders === 1 && st === "accepted,failed") ok("approving two requests for the same duty at once: exactly one goes through, the other fails");
   else bad(`race: s2 ${h}, s3 ${s}; Bilal has it ${has(a)}, ${holders} colleague(s) have it, requests ${st}`); }
-// g: after the coordinator approved, Hina's roster for that month is locked: she can't overwrite it herself
+// g: after the coordinator approved, Hina can still save her own roster for that month, but nobody else's
 { const r = await hina.evaluate(m => app.db.collection("rosters").doc(m + "_" + app.uid).set({ month: m, doctorId: app.uid, shifts: {}, away: {}, updatedBy: app.uid }).then(() => "saved", e => e.code), N);
-  if (r === "permission-denied") ok("a doctor can't overwrite a roster the coordinator locked"); else bad("locked roster: " + r); }
+  const o = await hina.evaluate(a => app.db.collection("rosters").doc(a.m + "_" + a.id).set({ month: a.m, doctorId: a.id, shifts: {}, away: {}, updatedBy: app.uid }).then(() => "saved", e => e.code), { m: N, id: ID.sana });
+  if (r === "saved" && o === "permission-denied") ok("a doctor can save their own roster after a coordinator's change, but not a colleague's"); else bad("own roster: " + r + ", a colleague's: " + o); }
 // h: a doctor can continue without notifications, but is asked again every time the app is opened or signed in to
 { const p = await open("sana@example.com", true, () => { Object.defineProperty(Notification, "permission", { get: () => "default" }); Notification.requestPermission = () => new Promise(() => {}); });
   const gate = () => p.isVisible(".push-gate"), skip = async () => { await p.click("#pg-skip"); await p.waitForTimeout(400); };
