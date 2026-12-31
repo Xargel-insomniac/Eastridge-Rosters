@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
 /* Layout: a ward-board — header with the shift key, month bar, tabs, then a day-by-shift board (rows = dates, columns = Morning / Evening / Night). */
 :root {
@@ -37,7 +37,7 @@
   --bad: #b42318; --bad-bg: #fdecea;
   --warn: #9a4d00; --warn-bg: #fff1dc;
   --ok: #17704a; --ok-bg: #def5e8;
-  --f-display: "Familjen Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --f-body: "Figtree", "Segoe UI", system-ui, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --r: 10px;
@@ -1059,13 +1059,105 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
   .mini.pay td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; white-space: normal; text-align: right; } .mini.pay td:first-child { display: block; text-align: left; font-size: .95rem; }
   .mini.pay td[data-l]::before { content: attr(data-l); color: var(--muted); text-align: left; }
 }
+/* ---------- version 3: navy header on every page, a home page that opens on your next duty ---------- */
+h1, .page-title { font-weight: 800; letter-spacing: -.025em; }
+.tabs:empty, #home:empty { display: none; }
+#main { position: relative; min-width: 0; }
+.top { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+#home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 10px; }
+#home > * { margin-bottom: 0; }
+.masthead.compact { background: var(--brand-navy); color: #fff; border-bottom-color: transparent; }
+.masthead.compact .clock, .masthead.compact .who { color: #fff; }
+.masthead.compact .ck-sub, .masthead.compact .ck-date { color: rgba(255,255,255,.72); }
+.masthead.compact .bar-title { border-left-color: rgba(255,255,255,.25); }
+.masthead.compact .who .btn.ghost { color: #fff; }
+/* the navy carries on behind the page title and month, and the first card sits half on it */
+.top.sub { color: #fff; }
+.top.sub::before { content: ""; position: absolute; z-index: -1; inset: -60px 0 -64px; background: var(--brand-navy); box-shadow: 0 0 0 100vmax var(--brand-navy); clip-path: inset(0 -100vmax); } /* a shadow, not a wider box, so the page never scrolls sideways */
+#main > .empty { background: var(--surface); }
+.dayline .dl-hrs { display: none; }
+.top.sub .iconbtn { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); color: #fff; }
+.top.sub .iconbtn:hover { border-color: rgba(255,255,255,.6); }
+.top.sub #banner, .top.sub #ann-slot { color: var(--ink); }
+@media (min-width: 641px) {
+  .tabs { position: relative; z-index: 7; width: calc(100% - 32px); max-width: 1080px; margin: -28px auto 0; padding: 7px; gap: 2px; border-radius: 18px; background: var(--surface); box-shadow: 0 10px 30px rgba(4,31,52,.18); scrollbar-width: none; }
+  .tab { padding: 10px 13px; border-radius: 12px; flex: 1 0 auto; justify-content: center; }
+  .tab:hover { color: var(--ink); background: var(--sunk); }
+  .tab[aria-selected="true"], .tab[aria-selected="true"]:hover { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+  .masthead.compact ~ .tabs { width: 100%; max-width: none; margin: 0; border-radius: 0; box-shadow: none; background: var(--brand-navy); padding: 4px max(16px, calc((100vw - 1080px) / 2 + 16px)) 10px; }
+  .masthead.compact ~ .tabs .tab { color: rgba(255,255,255,.78); }
+  .masthead.compact ~ .tabs .tab:hover { color: #fff; background: rgba(255,255,255,.1); }
+  .masthead.compact ~ .tabs .tab[aria-selected="true"] { background: #fff; color: var(--brand-navy); }
+  .masthead.lap .hero-copy { padding-bottom: 56px; }
+  .top.sub { margin-top: -10px; }
+}
+/* next duty: the card takes the colour of the shift */
+.panel.mynext { border: 0; padding: 20px; border-radius: 26px; gap: 18px; --on: #1b1300; color: var(--on); box-shadow: 0 14px 34px rgba(4,31,52,.22); }
+.panel.mynext.s-M { background: #f6b93b; } .panel.mynext.s-E { background: #f28f70; --on: #2b0c02; } .panel.mynext.s-N { background: #3a3f9e; --on: #fff; }
+.panel.mynext.none { background: var(--surface); --on: var(--ink); }
+.panel.mynext:not(.none) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mn-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.mynext .mn-top .mn-k { color: inherit; font-size: .95rem; }
+.mynext .mn-top b { font-size: clamp(1.7rem, 7.4vw, 2.3rem); font-weight: 800; line-height: 1.04; letter-spacing: -.03em; margin: 4px 0 8px; }
+.mn-meta { font-weight: 600; font-size: .95rem; }
+.dd { position: relative; flex: none; width: clamp(122px, 35vw, 150px); aspect-ratio: 1; display: grid; place-items: center; }
+.dd svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dd path { fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; opacity: .26; }
+.dd path.me { opacity: 1; stroke-width: 11; }
+.dd-now { fill: var(--brand-red); stroke: #fff; stroke-width: 2.5; }
+.dd-t { display: grid; justify-items: center; text-align: center; line-height: 1.15; max-width: 66%; } .dd-t small { font-size: .74rem; font-weight: 600; } .dd-t strong { font-family: var(--f-display); font-size: 1.08rem; font-weight: 800; }
+.myweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; border: 0; padding: 12px 0 0; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: none; color: inherit; font: inherit; cursor: pointer; }
+.myweek:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 8px; }
+.mw { display: grid; justify-items: center; gap: 3px; padding: 6px 0; border-radius: 12px; } .mw small { font-size: .7rem; font-weight: 600; } .mw i { font-style: normal; font-weight: 700; font-size: .95rem; }
+.mw.today { background: color-mix(in srgb, currentColor 14%, transparent); }
+.mw em { font-style: normal; font-weight: 800; font-size: .78rem; min-width: 26px; height: 24px; padding: 0 5px; display: grid; place-items: center; border-radius: 8px; }
+.mw em[class] { background: #fff; color: #041f34; }
+/* the coordinator's numbers and the shortcuts */
+.hm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.hm-stats .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
+.hm-stats .stat b { font-size: 1.8rem; font-weight: 800; } .hm-stats .stat .muted { font-size: 1rem; }
+.quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; align-content: stretch; }
+.qk { position: relative; display: grid; justify-items: start; align-content: space-between; gap: 12px; min-height: 92px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: .88rem; line-height: 1.2; text-align: left; cursor: pointer; transition: transform .16s cubic-bezier(.2,.7,.2,1); }
+.qk:active { transform: scale(.96); }
+.qk-ic .ic { width: 24px; height: 24px; color: var(--accent); } .qk .count { position: absolute; top: 12px; right: 12px; }
+@media (min-width: 860px) { /* duty card on the left, numbers and shortcuts beside it */
+  #home { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+  #home > .mynext { grid-row: span 3; align-self: stretch; align-content: space-between; } #home > .onduty { grid-column: 1 / -1; }
+  .hm-stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .top.sub { margin-top: -22px; }
+  .tabs { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .masthead.compact .mast-top { padding-block: 12px; }
+  /* an HOD's badge sits on the edge of their initials, so the header stays on one line */
+  .masthead .who { position: relative; }
+  .masthead .who .hod-badge { position: absolute; z-index: 1; right: 0; bottom: -7px; width: 38px; padding: 1px 0; text-align: center; font-size: .6rem; pointer-events: none; }
+  .masthead .who .hod-badge .hb-full { display: none; } .masthead .who .hod-badge .hb-short { display: inline; }
+  /* home: shorter photo; the duty card overlaps the header, and its dial replaces the shift timeline */
+  .masthead.lap { padding-bottom: 74px; }
+  .masthead.lap .dayline { display: none; }
+  .masthead.lap ~ main { margin-top: -78px; }
+  .masthead.lap .brand { height: 196px; }
+}
+/* ---------- New Year, 1 to 7 January (class set at the top of the page) ---------- */
+.ny-fx, .wl-year { display: none; }
+.newyear .masthead:not(.compact) .ny-fx { display: block; position: absolute; z-index: -1; inset: 0 0 auto; height: 62%; pointer-events: none; }
+.burst { position: absolute; margin: -45px 0 0 -45px; fill: currentColor; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; opacity: 0; animation: ny-burst 6s cubic-bezier(.1,.7,.3,1) infinite; will-change: transform, opacity; }
+.burst circle { stroke: none; }
+@keyframes ny-burst { 0% { opacity: 0; transform: scale(.08); } 7% { opacity: 1; } 30% { opacity: .95; transform: scale(1); } 52%, 100% { opacity: 0; transform: translateY(12px) scale(1.06); } }
+.hero-copy { text-shadow: 0 1px 10px rgba(4,31,52,.6); }
+.newyear .hero-copy .eyebrow { color: #ffd98a; } .newyear .hero-copy .eyebrow::before { background: #ffc94d; }
+.newyear .wl-year:not([hidden]) { display: flex; align-items: center; justify-content: center; margin: 0; font-family: var(--f-display); font-weight: 800; font-size: clamp(5.4rem, 27vw, 10rem); line-height: .9; letter-spacing: -.04em; color: #ffd27a; animation: rise .8s .5s cubic-bezier(.2,.7,.2,1) both; }
+.wl-zero { width: .66em; height: .74em; margin: 0 .04em; overflow: visible; } .wl-zero circle { fill: none; stroke: #ff4a43; stroke-width: 26; stroke-linecap: round; stroke-dasharray: 462 528; transform: rotate(-15deg); transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .burst { opacity: .85; } }
 </style>
 </head>
 <body>
 
 <script>
   // Iqbal Day look: only on 9 November in Pakistan time, then it switches itself off.
-  try { const t = new Date(Date.now() + 5 * 3600e3); if (t.getUTCMonth() === 10 && t.getUTCDate() === 9) document.documentElement.classList.add("iqbal"); } catch (e) {}
+  // New Year look: 1 to 7 January, the same way.
+  try { const t = new Date(Date.now() + 5 * 3600e3), c = document.documentElement.classList; if (t.getUTCMonth() === 10 && t.getUTCDate() === 9) c.add("iqbal"); if (t.getUTCMonth() === 0 && t.getUTCDate() <= 7) c.add("newyear"); } catch (e) {}
 </script>
 <div id="welcome" hidden aria-hidden="true">
   <div class="wl-bg"></div>
@@ -1076,6 +1168,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
     </svg>
     <span class="wl-plate"><img src="assets/eastridge-logo.png" alt="" width="502" height="207"></span>
   </div>
+  <p class="wl-year" id="wl-year" hidden></p>
   <p class="wl-hello" id="wl-hello">Welcome to Eastridge Primecare</p>
   <p class="wl-sub">Doctor's Duty Roster</p>
   <figure class="wl-quote" id="wl-quote" hidden><blockquote id="wl-q"></blockquote><figcaption id="wl-by"></figcaption></figure>
@@ -1084,10 +1177,17 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
 <script>
   // Decide before the page paints, so the roster never flashes underneath the welcome screen.
   if (document.documentElement.classList.contains("iqbal")) document.querySelector("#welcome .wl-sub").textContent = "Youm-e-Iqbal · 9 November";
+  // The new year in big figures; its 0 is the crescent from the hospital's logo, drawing itself.
+  if (document.documentElement.classList.contains("newyear")) {
+    const y = String(new Date(Date.now() + 5 * 3600e3).getUTCFullYear()), el = document.getElementById("wl-year");
+    el.innerHTML = y.replace("0", '<svg class="wl-zero" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84"/></svg>'); el.hidden = false;
+    document.getElementById("wl-hello").textContent = "Happy New Year"; document.querySelector("#welcome .wl-sub").textContent = "from Eastridge Primecare";
+  }
   try { if (sessionStorage.getItem("welcomed") !== "1" && !matchMedia("(prefers-reduced-motion: reduce)").matches) { document.getElementById("welcome").hidden = false; document.body.classList.add("welcoming"); } } catch (e) {}
 </script>
 <header class="masthead" id="masthead">
   <div class="iq-fx" aria-hidden="true"><svg class="iq-moon" viewBox="0 0 100 100"><path d="M62 14a38 38 0 1 0 24 63 32 32 0 1 1-24-63z" fill="#fff"/><path d="m74 30 3.6 8.4 9.1.8-6.9 6 2.1 8.9-7.9-4.7-7.9 4.7 2.1-8.9-6.9-6 9.1-.8z" fill="#fff"/></svg><svg class="iq-eagle" viewBox="12 12 176 52"><g class="iq-wings"><path d="M96.0 33.0 L84.0 27.0 L70.0 22.0 L56.0 19.0 L44.0 18.0 L36.0 19.0 L36.0 19.0 L18.5 14.8 L17.0 16.0 L18.2 17.4 L39.2 22.0 L37.0 22.0 L17.5 21.8 L16.0 23.0 L17.2 24.4 L40.2 25.0 L39.0 25.0 L19.5 28.8 L18.0 30.0 L19.2 31.4 L42.2 28.0 L42.0 28.0 L23.5 34.8 L22.0 36.0 L23.2 37.4 L45.2 31.0 L46.0 31.0 L29.5 38.8 L28.0 40.0 L29.2 41.4 L49.2 34.0 L52.0 36.0 L60.0 39.4 L68.0 41.0 L76.0 43.4 L84.0 44.0 L91.0 46.4 L96.0 44.0Z"/><path d="M104.0 33.0 L116.0 27.0 L130.0 22.0 L144.0 19.0 L156.0 18.0 L164.0 19.0 L164.0 19.0 L181.5 14.8 L183.0 16.0 L181.8 17.4 L160.8 22.0 L163.0 22.0 L182.5 21.8 L184.0 23.0 L182.8 24.4 L159.8 25.0 L161.0 25.0 L180.5 28.8 L182.0 30.0 L180.8 31.4 L157.8 28.0 L158.0 28.0 L176.5 34.8 L178.0 36.0 L176.8 37.4 L154.8 31.0 L154.0 31.0 L170.5 38.8 L172.0 40.0 L170.8 41.4 L150.8 34.0 L148.0 36.0 L140.0 39.4 L132.0 41.0 L124.0 43.4 L116.0 44.0 L109.0 46.4 L104.0 44.0Z"/></g><path d="M96 30 Q100 26 104 30 L105.5 46 Q100 51 94.5 46 Z"/><path class="w" d="M96 47 L104 47 L107.5 58 Q100 61 92.5 58 Z"/><path class="w" d="M97 30 Q96 22 100 20 Q105 20 104 28 Z"/><path class="b" d="M100 19.5 Q103.5 19 103.8 22.5 L101.8 21.6 Z"/></svg><svg class="iq-eagle far" viewBox="12 12 176 52"><g class="iq-wings"><path d="M96.0 33.0 L84.0 27.0 L70.0 22.0 L56.0 19.0 L44.0 18.0 L36.0 19.0 L36.0 19.0 L18.5 14.8 L17.0 16.0 L18.2 17.4 L39.2 22.0 L37.0 22.0 L17.5 21.8 L16.0 23.0 L17.2 24.4 L40.2 25.0 L39.0 25.0 L19.5 28.8 L18.0 30.0 L19.2 31.4 L42.2 28.0 L42.0 28.0 L23.5 34.8 L22.0 36.0 L23.2 37.4 L45.2 31.0 L46.0 31.0 L29.5 38.8 L28.0 40.0 L29.2 41.4 L49.2 34.0 L52.0 36.0 L60.0 39.4 L68.0 41.0 L76.0 43.4 L84.0 44.0 L91.0 46.4 L96.0 44.0Z"/><path d="M104.0 33.0 L116.0 27.0 L130.0 22.0 L144.0 19.0 L156.0 18.0 L164.0 19.0 L164.0 19.0 L181.5 14.8 L183.0 16.0 L181.8 17.4 L160.8 22.0 L163.0 22.0 L182.5 21.8 L184.0 23.0 L182.8 24.4 L159.8 25.0 L161.0 25.0 L180.5 28.8 L182.0 30.0 L180.8 31.4 L157.8 28.0 L158.0 28.0 L176.5 34.8 L178.0 36.0 L176.8 37.4 L154.8 31.0 L154.0 31.0 L170.5 38.8 L172.0 40.0 L170.8 41.4 L150.8 34.0 L148.0 36.0 L140.0 39.4 L132.0 41.0 L124.0 43.4 L116.0 44.0 L109.0 46.4 L104.0 44.0Z"/></g><path d="M96 30 Q100 26 104 30 L105.5 46 Q100 51 94.5 46 Z"/><path class="w" d="M96 47 L104 47 L107.5 58 Q100 61 92.5 58 Z"/><path class="w" d="M97 30 Q96 22 100 20 Q105 20 104 28 Z"/><path class="b" d="M100 19.5 Q103.5 19 103.8 22.5 L101.8 21.6 Z"/></svg></div>
+  <div class="ny-fx" id="ny-fx" aria-hidden="true"></div>
   <div class="photo-wrap"><img class="photo" src="assets/hospital.webp" srcset="assets/hospital-900.webp 900w, assets/hospital.webp 1803w" sizes="(max-width: 640px) 220vw, 100vw" alt="" fetchpriority="high"><img class="photo ph-dusk" id="ph-dusk" data-srcset="assets/hospital-dusk-900-v2.webp 900w, assets/hospital-dusk-v2.webp 1803w" sizes="(max-width: 640px) 220vw, 100vw" alt=""><img class="photo ph-night" id="ph-night" data-srcset="assets/hospital-night-900-v2.webp 900w, assets/hospital-night-v2.webp 1803w" sizes="(max-width: 640px) 220vw, 100vw" alt=""><i class="ph-fade" aria-hidden="true"></i><i class="ph-fade b" aria-hidden="true"></i></div>
   <canvas class="wx" id="wx" aria-hidden="true"></canvas><div class="wx-fog" aria-hidden="true"></div>
   <div class="mast-inner mast-top">
@@ -1113,17 +1213,26 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
   </div>
   <div class="mast-inner hero-copy" id="hero-copy">
     <div id="announce" role="region" aria-label="Announcement" hidden></div>
-    <span class="eyebrow">Eastridge Primecare · Medical staff</span>
+    <span class="eyebrow" id="eyebrow">Eastridge Primecare · Medical staff</span>
     <h1>Doctor's Duty Roster</h1>
     <p class="hero-desc">Upload your month, swap or hand over duties, and see who's on for every shift across the hospital.</p>
   </div>
 </header>
+<script>
+  // Fireworks over the hospital: a few bursts of sparks that open and fade (transform and opacity only; still pictures for people who turn off motion).
+  if (document.documentElement.classList.contains("newyear")) {
+    document.getElementById("eyebrow").textContent = "Eastridge Primecare · " + new Date(Date.now() + 5 * 3600e3).getUTCFullYear();
+    document.getElementById("ny-fx").innerHTML = [[10, 46, 120, "#ffd27a", 0], [47, 26, 92, "#ff6b61", 1.3], [80, 50, 132, "#ffe7b3", 2.4], [30, 20, 70, "#9fd0ff", 3.3], [64, 58, 64, "#ffb199", 4.2]].map(([x, y, d, c, t]) =>
+      `<svg class="burst" viewBox="-50 -50 100 100" style="left:${x}%;top:${y}%;width:${d}px;height:${d}px;color:${c};animation-delay:${t}s">` + Array.from({ length: 18 }, (_, i) => { const a = i * Math.PI / 9, r = i % 2 ? 34 : 46, p = k => (Math.cos(a) * k).toFixed(1) + " " + (Math.sin(a) * k).toFixed(1); return `<path d="M${p(r * .42)}L${p(r * .86)}"/><circle cx="${p(r).split(" ")[0]}" cy="${p(r).split(" ")[1]}" r="1.5"/>`; }).join("") + "</svg>").join("");
+  }
+</script>
+<nav class="tabs" role="tablist" id="tabs"></nav>
 
 <main class="wrap">
+  <div class="top" id="top">
   <div id="ann-slot"></div>
-
-
   <div id="banner"></div>
+  <div id="home"></div>
 
   <h1 class="page-title" id="page-title" hidden></h1>
   <div class="bar" id="bar" hidden>
@@ -1133,7 +1242,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
       <button class="iconbtn" id="m-next" data-act="month" data-d="1" aria-label="Next month">›</button>
     </div>
     <div id="view-seg"></div>
-    <nav class="tabs" role="tablist" id="tabs"></nav>
+  </div>
   </div>
 
   <div id="main"></div>
@@ -1890,7 +1999,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function animateIn() {
   if (calm.matches || !Element.prototype.animate) return;
   const ease = "cubic-bezier(.2,.7,.2,1)"; let i = 0;
-  for (const el of $("#main").querySelectorAll(":scope > *, .ck-tiles > .tile, .list > .item, .cs-grid > .cs-card, .sw-types > *")) {
+  for (const el of document.querySelectorAll("#home > *, #main > *, #main .ck-tiles > .tile, #main .list > .item, #main .cs-grid > .cs-card, #main .sw-types > *")) {
     const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue;
     el.animate([{ opacity: 0, transform: "translateY(12px) scale(.985)" }, { opacity: 1, transform: "none" }], { duration: 360, delay: Math.min(i++, 10) * 40, easing: ease, fill: "backwards" });
   }
@@ -1906,7 +2015,7 @@ function updateJumpToday() {
   if (onBoard) {
     if (state.month !== todayKey.slice(0, 7)) show = true;
     else if (boardView() === "week") show = state.weekDay && mondayOf(state.weekDay) !== mondayOf(todayKey);
-    else { const t = document.querySelector(".board .bd.today"); if (t) { const r = t.getBoundingClientRect(); show = r.bottom < 0 || r.top > innerHeight * 2.5; } }
+    else { const t = document.querySelector(".board .bd.today"); if (t) { const r = t.getBoundingClientRect(); show = r.bottom < 0 || (scrollY > 400 && r.top > innerHeight * 2.5); /* not over the home cards at the top */ } }
   }
   b.hidden = !show; b.setAttribute("aria-label", "Jump to today on the hospital roster");
 }
@@ -1920,7 +2029,7 @@ function render() {
   const wp = $("#wa-prompt"); if (wp) { const html = renderPolicyPrompt() || renderPushGate() || renderAccount() || renderExtPrompt() || renderIcsPrompt() || renderAllotPrompt() || renderWaPrompt(); if (wp.dataset.html !== html) { wp.dataset.html = html; wp.innerHTML = html; } }
   renderSwapPopup(inApp && !policyDue() && !pushDue() && !state.waPrompt && !state.extPrompt && !state.icsPrompt && !state.allot && !state.whoOpen && !state.moreOpen);
   const large = !inApp || state.tab === "board";
-  $("#masthead").classList.toggle("compact", !large);
+  $("#masthead").classList.toggle("compact", !large); $("#top").classList.toggle("sub", !large);
   { const ann = $("#announce"), home = large ? $("#hero-copy") : $("#ann-slot"); if (ann.parentNode !== home) { home.insertBefore(ann, home.firstChild); annMeasure(); } }
   $("#who").innerHTML = renderWho();
   $("#banner").innerHTML = renderBanner();
@@ -1930,7 +2039,7 @@ function render() {
   { const vs = $("#view-seg"), html = inApp && !app.loading && state.tab === "board" && !boardSearching() && !mustCompleteProfile() ? renderViewSeg() : ""; if (vs.dataset.html !== html) { vs.dataset.html = html; vs.innerHTML = html; } }
   $("#tabs").innerHTML = inApp ? renderTabs() : "";
   { const pt = $("#page-title"), tb = document.getElementById("tab-" + state.tab); pt.hidden = large || !tb; pt.textContent = tb ? tb.getAttribute("aria-label") : ""; }
-  { const h = $("#hero-copy h1"), d = app.myDoc; h.textContent = inApp && !app.sample && d && d.name ? greeting() + ", " + shortName(d.name) : "Doctor's Duty Roster"; }
+  { const h = $("#hero-copy h1"), d = app.myDoc; h.textContent = inApp && !app.sample && d && d.name ? hail() + ", " + shortName(d.name) : "Doctor's Duty Roster"; }
   if (mustCompleteProfile() && !state.profileOpen) { state.profile = { name: app.myDoc.name || "", dept: app.myDoc.dept || "", designation: app.myDoc.designation || "", phone: app.myDoc.phone || "" }; state.profileOpen = true; }
   if (mustCompleteProfile() || needHodChoice()) $("#tabs").innerHTML = "";
   { const mp = $("#more-pop"), html = inApp ? renderMore() : ""; if (mp.dataset.html !== html) { mp.dataset.html = html; mp.innerHTML = html; } }
@@ -1939,6 +2048,7 @@ function render() {
   $("#main").innerHTML = !inApp ? renderGate() : mustCompleteProfile() ? "" : needHodChoice() ? renderHodPrompt() : app.loading ? `<div class="skel" aria-label="Loading the roster" role="status"><span class="sk sk-h"></span><span class="sk"></span><span class="sk"></span><span class="sk sk-s"></span><div class="sk-grid">${"<span class=\"sk\"></span>".repeat(12)}</div></div>` :
     state.tab === "board" ? renderBoard() : state.tab === "mine" ? renderMine() : state.tab === "changes" ? renderChanges() :
     state.tab === "consultants" ? renderConsultants() : state.tab === "incident" && !app.sample ? renderIncident() : state.tab === "leave" && leaveTabOn() ? renderLeave() : state.tab === "team" && app.isAdmin && !app.sample ? renderTeam() : state.tab === "roll" && !app.sample ? renderRoll() : state.tab === "rounds" && isRounds() ? renderRounds() : state.tab === "payroll" && app.isAdmin && !app.sample ? renderPayroll() : app.canEdit || app.sample ? renderChecks() : renderBoard();
+  { const el = $("#home"), html = inApp && !app.loading && state.tab === "board" && !mustCompleteProfile() && !needHodChoice() ? renderHome() : ""; if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; decorate(el); } $("#masthead").classList.toggle("lap", !!html); }
   decorate($("#main"));
   if (inApp && !app.loading && state.tab + state.month !== lastTab) { lastTab = state.tab + state.month; animateIn(); }
   updateJumpToday();
@@ -1946,6 +2056,7 @@ function render() {
   if (fid) { const el = document.getElementById(fid); if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch (_) {} } }
 }
 const greeting = () => { const h = new Date(Date.now() + 5 * 3600e3).getUTCHours(); return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : "Good evening"; };
+const hail = () => document.documentElement.classList.contains("newyear") ? "Happy\u00a0New\u00a0Year" : greeting(); // kept on one line, the name wraps below
 const shortName = n => { const m = String(n).trim().match(/^(dr\.?\s+)?(\S+)/i); return m ? (m[1] ? "Dr. " : "") + m[2] : n; };
 /* Account sheet: opened from the initials in the header (name, Edit profile, Sign out). */
 /* HR leave policy: shown once to every approved doctor (and coordinator) until they tap "I've read it"; saved on their profile. */
@@ -2050,8 +2161,8 @@ function renderAccount() {
     ${app.phase === "app" ? `<div class="btns">${pushButton()}</div>` : ""}
     <div class="btns"><button class="btn ghost" data-act="who-close" id="who-close">Close</button></div></div>`;
 }
-/* Coordinator's phone tab bar: OPD and Incident move under More, so the bar keeps 7 readable tabs. */
-const MORE_TABS = ["consultants", "incident", "roll", "rounds", "payroll"];
+/* The phone bar holds five: four everyday pages and More. Everything under More is also a shortcut on the home page. */
+const barTabs = () => app.isAdmin ? ["board", "changes", "leave", "team"] : ["board", "mine", "changes", "leave"];
 function renderMore() {
   if (!state.moreOpen) return "";
   const tabs = [...document.querySelectorAll(".tab.tab-more")];
@@ -2516,6 +2627,7 @@ const lvText = l => LEAVE_TYPES[l.type] + " leave, " + fmtRange(l.from, l.to) + 
 const ICON_PATHS = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0"/>',
   pulse: '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',
+  home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>',
   roster: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h13a4 4 0 0 1 4 4M17 20l4-4-4-4M21 16H8a4 4 0 0 1-4-4"/>',
@@ -3208,7 +3320,7 @@ function renderTabs() {
   const a = app.loading ? null : audit(state.month);
   const issues = a ? a.stretches.length + a.gaps.length : 0;
   const pend = pendingForMe().length + (app.canEdit && !app.sample ? awaitingMsa().length : 0), badge = (n, soft) => n ? `<span class="count${soft ? " soft" : ""}">${n > 99 ? "99+" : n}</span>` : "";
-  const t = [["board", "Hospital roster", "Roster", "roster", ""], ["mine", me() || !app.canEdit ? "My roster" : "Edit rosters", me() || !app.canEdit ? "Mine" : "Edit", "user", unsavedCount() ? `<span class="count soft" title="Unsaved changes">•</span>` : ""],
+  const t = [["board", "Home", "Home", "home", ""], ["mine", me() || !app.canEdit ? "My roster" : "Edit rosters", me() || !app.canEdit ? "Mine" : "Edit", "user", unsavedCount() ? `<span class="count soft" title="Unsaved changes">•</span>` : ""],
     ["changes", "Swaps & changes", "Swaps", "swap", badge(pend)], ["consultants", "Consultants", "OPD", "steth", ""]];
   if (leaveTabOn()) { const waiting = leaveList().filter(l => l.status === "pending" && l.uid !== app.uid && ((myHodGroups().includes(l.group) && l.hodUid === app.uid) || (app.isAdmin && (l.type === "emergency" || !l.hodUid)))).length; t.push(["leave", "Leave", "Leave", "leave", badge(waiting)]); }
   if (!app.sample) { const nNew = app.isAdmin ? [...(state.incidents || []), ...(state.codeBlues || [])].filter(x => x.status === "new").length : 0; t.push(["incident", "Incidents & Code Blue", "Incident", "alert", badge(nNew)]); }
@@ -3217,7 +3329,7 @@ function renderTabs() {
   if (!app.sample) t.push(["roll", "Nominal roll", "Roll", "list", ""]);
   if (isRounds()) t.push(["rounds", "MSA rounds", "Rounds", "clipboard", ""]);
   if (app.isAdmin && !app.sample) t.push(["payroll", "PayRoll", "Payroll", "wallet", ""]);
-  const more = t.length > 7 ? MORE_TABS : [], moreExtra = t.filter(x => more.includes(x[0])).map(x => x[4]).join("");
+  const more = t.length > 5 ? t.map(x => x[0]).filter(k => !barTabs().includes(k)) : [], moreExtra = t.filter(x => more.includes(x[0])).map(x => x[4]).join("");
   return t.map(([k, l, short, icon, extra]) => `<button class="tab${more.includes(k) ? " tab-more" : ""}" role="tab" id="tab-${k}" aria-selected="${state.tab === k}" aria-label="${esc(l)}" data-act="tab" data-tab="${k}"><span class="tab-ic">${ic(icon, 20)}${extra}</span><span class="tl">${esc(l)}</span><span class="ts" aria-hidden="true">${esc(short)}</span></button>`).join("")
     + (more.length ? `<button class="tab tab-morebtn" id="tab-morebtn" aria-selected="${more.includes(state.tab)}" aria-label="More" data-act="more-open" aria-haspopup="dialog"><span class="tab-ic"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>${moreExtra}</span><span class="tl">More</span><span class="ts" aria-hidden="true">More</span></button>` : "");
 }
@@ -3305,14 +3417,7 @@ function renderBoard() {
   const scopeIds = allRosterIds(month).filter(deptOk);
   const uploadedInScope = scopeIds.some(id => docs[id]);
   const flags = {}; ids.forEach(id => (flags[id] = flaggedSlots(id, month)));
-  const uploaded = doctors.filter(d => docs[d.uid]).length;
-  let html = renderBoardSearch(month) + renderMyNext() + renderOnDuty() + `<section class="panel">
-    ${app.canEdit || app.sample ? `<div class="stats">
-      <div class="stat okc"><b>${uploaded}<span class="muted" style="font-size:.9rem"> / ${doctors.length}</span></b><span>rosters uploaded</span></div>
-      <button class="statlink stat ${a.gaps.filter(g => !coveredBy(g)).length ? "bad" : ""}" data-act="tab" data-tab="checks" id="st-gaps"><b>${a.gaps.filter(g => !coveredBy(g)).length}</b><span>uncovered shifts</span></button>
-      <button class="statlink stat ${a.stretches.length ? "warn" : ""}" data-act="tab" data-tab="checks" id="st-str"><b>${a.stretches.length}</b><span>over ${MAX_STRETCH} h without a break</span></button>
-      <button class="statlink stat" data-act="tab" data-tab="changes" id="st-req"><b>${pendingList().filter(r => r.month === month).length}</b><span>swaps waiting</span></button>
-    </div>` : ""}
+  let html = renderBoardSearch(month) + `<section class="panel board-tools">
     <div class="filters">
       ${seesAll() ? `<label class="check" for="f-dept">Department <select id="f-dept" data-bind="dept"><option value="all">All departments</option>${deptList().map(d => `<option ${state.dept === d ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></label>` : `<label class="check" for="f-dept">Department <select id="f-dept" data-bind="docDept">${[myDept(), ...deptList().filter(d => d !== myDept() && d !== "MSA")].filter(Boolean).map(d => `<option value="${esc(d)}" ${deptSel === d ? "selected" : ""}>${esc(d)}${d === myDept() ? " (yours)" : ""}</option>`).join("")}<option value="all" ${deptSel === "all" ? "selected" : ""}>All departments (master rota)</option></select></label>`}
       ${me() ? `<label class="check" for="f-mine"><input type="checkbox" id="f-mine" data-bind="mineOnly" ${state.mineOnly ? "checked" : ""}> Only my duties</label>` : ""}
@@ -4680,6 +4785,7 @@ addEventListener("resize", placeMoon); // e.g. "24° Rain", shown after the date
     if (mins < 720) { night = 1 - ramp(mins, rise - 50, rise - 20); dusk = mins < rise - 50 ? 0 : 1 - ramp(mins, rise + 25, rise + 55); } // dawn: night → dusk → day
     else { dusk = mins > set + 60 ? 0 : ramp(mins, set - 45, set - 15); night = ramp(mins, set + 25, set + 60); } // evening: day → dusk → night
     if (preview === "day") dusk = night = 0; else if (preview === "dusk") { dusk = 1; night = 0; } else if (preview === "night") { dusk = 0; night = 1; }
+    else if (document.documentElement.classList.contains("newyear")) { dusk = 0; night = 1; } // fireworks need a night sky
     const mh = document.getElementById("masthead"); if (!mh) return;
     mh.style.setProperty("--dusk", dusk.toFixed(3)); mh.style.setProperty("--night", night.toFixed(3));
     for (const [id, v] of [["ph-dusk", dusk], ["ph-night", night]]) { const img = document.getElementById(id); if (v > 0 && img && !img.srcset) img.srcset = img.dataset.srcset; }
@@ -4917,6 +5023,35 @@ function renderMyStats() {
   const cas = canApplyLeave() ? leaveBalance(app.uid, thisYear()).left("casual") : null;
   return `<div class="mystats" id="mystats"><div class="stat"><b>${dutyList(s).length}</b><span>duties in ${esc(mon)}</span></div><div class="stat"><b>${hoursOf(s)} h</b><span>on duty</span></div>${cas !== null ? `<button class="stat statlink" data-act="tab" data-tab="leave" id="ms-leave"><b>${Math.max(0, cas)}</b><span>casual days left</span></button>` : ""}</div>`;
 }
+/* The day as a 24-hour dial (midnight at the top): the three shifts, yours in full colour, and a marker at the time now. */
+function dayDial(code, label, value) {
+  const pt = (h, r) => { const a = h / 12 * Math.PI; return (60 + Math.sin(a) * r).toFixed(1) + " " + (60 - Math.cos(a) * r).toFixed(1); };
+  const arc = (c, a, b) => `<path class="dd-${c}${c === code ? " me" : ""}" d="M${pt(a + .45, 50)}A50 50 0 0 1 ${pt(b - .45, 50)}"/>`;
+  const t = new Date(Date.now() + 5 * 3600e3), h = t.getUTCHours() + t.getUTCMinutes() / 60, [x, y] = pt(h, 50).split(" ");
+  return `<div class="dd"><svg viewBox="0 0 120 120" aria-hidden="true">${arc("M", 8, 14)}${arc("E", 14, 20)}${arc("N", 20, 32)}<circle class="dd-now" cx="${x}" cy="${y}" r="5.5"/></svg><span class="dd-t"><small>${label}</small><strong>${value}</strong></span></div>`;
+}
+/* The doctor's own next seven days. */
+function renderMyWeek() {
+  return `<button class="myweek" data-act="tab" data-tab="mine" id="myweek" aria-label="Your next seven days. Open My roster">${Array.from({ length: 7 }, (_, i) => {
+    const d = isoAdd(todayKey, i), r = rosterOf(d.slice(0, 7), app.uid) || {}, on = SHIFTS.filter(x => hasDuty(r, d, x.code));
+    return `<span class="mw${i ? "" : " today"}"><small>${DOW[dow(d)]}</small><i>${+d.slice(8)}</i>${on.length ? `<em class="mw-${on[0].code}">${on.map(x => x.code).join("")}</em>` : `<em>–</em>`}</span>`;
+  }).join("")}</button>`;
+}
+/* Home: next duty, the coordinator's numbers for the month, shortcuts to the pages under More, then who's on duty. */
+function renderHome() {
+  if (!sortedDoctors().length) return "";
+  const month = state.month, docs = monthDocs(month), doctors = sortedDoctors();
+  let stats = "";
+  if (app.canEdit || app.sample) {
+    const a = audit(month), gaps = a.gaps.filter(g => !coveredBy(g)).length;
+    stats = `<div class="stats hm-stats"><div class="stat okc"><b>${doctors.filter(d => docs[d.uid]).length}<span class="muted"> / ${doctors.length}</span></b><span>rosters uploaded</span></div>
+      <button class="statlink stat ${gaps ? "bad" : ""}" data-act="tab" data-tab="checks" id="st-gaps"><b>${gaps}</b><span>uncovered shifts</span></button>
+      <button class="statlink stat ${a.stretches.length ? "warn" : ""}" data-act="tab" data-tab="checks" id="st-str"><b>${a.stretches.length}</b><span>over ${MAX_STRETCH} h without a break</span></button>
+      <button class="statlink stat" data-act="tab" data-tab="changes" id="st-req"><b>${pendingList().filter(r => r.month === month).length}</b><span>swaps waiting</span></button></div>`;
+  }
+  const quick = [...document.querySelectorAll(".tab.tab-more")].map(t => `<button class="qk" data-act="tab" data-tab="${esc(t.dataset.tab)}"><span class="qk-ic">${t.querySelector(".tab-ic").innerHTML}</span>${esc(t.getAttribute("aria-label"))}</button>`).join("");
+  return renderMyNext() + stats + (quick ? `<div class="quick" role="group" aria-label="Shortcuts">${quick}</div>` : "") + renderOnDuty();
+}
 function renderMyNext() {
   const n = myNextDuty(); if (!me() || app.canEdit && !app.sample && !n) return "";
   const dur = ms => { const m = Math.max(1, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60; return d ? d + " day" + (d === 1 ? "" : "s") + (h ? " " + h + "h" : "") : h ? h + "h" + (mm ? " " + mm + "m" : "") : mm + "m"; };
@@ -4924,9 +5059,9 @@ function renderMyNext() {
   const sh = SHIFT[n.shift], on = n.start <= Date.now(), dept = dutyDept(app.uid, n.date, n.shift);
   const tomorrow = ymd(...(t => [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()])(new Date(Date.now() + 5 * 3600e3 + 864e5)));
   const day = n.date === todayKey ? "Today" : n.date === tomorrow ? "Tomorrow" : fmtDate(n.date);
-  return `<section class="panel mynext s-${n.shift}${on ? " on" : ""}"><div class="mn-ic mn-letter" aria-hidden="true">${esc(n.shift)}</div>
-    <div class="mn-body"><span class="mn-k">${on ? "You're on duty now" : "Your next duty"}</span><b>${esc(sh.name)}, ${esc(/^(Today|Tomorrow)$/.test(day) ? day.toLowerCase() : day)}</b>
-    <span class="muted small">${esc(dept)} · ${esc(sh.time)}${n.shift === "N" ? " next day" : ""} · ${on ? "ends in " + dur(n.end - Date.now()) : "starts in " + dur(n.start - Date.now())}</span></div></section>` + renderMyStats();
+  return `<section class="panel mynext s-${n.shift}${on ? " on" : ""}"><div class="mn-top"><div class="mn-body"><span class="mn-k">${on ? "You're on duty now" : "Your next duty"}</span>
+    <b>${esc(sh.name)}<br>${esc(on ? "until " + sh.time.slice(-5) : day === "Today" && n.shift === "N" ? "tonight" : /^(Today|Tomorrow)$/.test(day) ? day.toLowerCase() : day)}</b><span class="mn-meta">${esc(dept)}</span><span class="mn-meta">${esc(sh.time)}</span></div>
+    ${dayDial(n.shift, on ? "ends in" : "starts in", dur((on ? n.end : n.start) - Date.now()))}</div>${renderMyWeek()}</section>` + renderMyStats();
 }
 function renderOnDuty() {
   if (state.month !== currentMonthKey() || app.sample && !state.doctors) return "";
@@ -5490,7 +5625,7 @@ function startWelcome() {
   el.style.animationDelay = (stay + 2000) + "ms"; el.style.setProperty("--wl-stay", (stay - 1550) + "ms"); // the CSS safety net that hides the screen if scripts stall
   const greet = setTimeout(() => {
     const n = app.myDoc && app.myDoc.name;
-    if (n) $("#wl-hello").textContent = greeting() + ", " + shortName(n);
+    if (n) $("#wl-hello").textContent = hail() + ", " + shortName(n);
   }, 950);
   let done = false;
   const finish = () => {
